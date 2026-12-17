@@ -2,6 +2,25 @@
 // spots: [{ at:[x,y] where the pick sits on the 3D view, flat:[x,y] where it sits on the painted fallback,
 //           title, sub (text or a function), pin (short name for the cursor tab), exit:true for the way out }]
 // A pick is clickable at once, even when the HUD has faded.
+// Use measured presentation intervals, including skipped animation callbacks.
+// Ignore sleep and one-off venue switches. Recover more slowly than we shed work.
+function roomBudget(){
+ var n=0,sum=0,late=0,good=0,prior=0;
+ return {tier:0,fps:0,mean:0,slow:0,frames:0,vertices:0,
+  sample:function(ms,target){
+   var gap=ms-prior;prior=ms;
+   if(gap<=0||gap>1500||target<50)return;
+   n++;sum+=gap;if(gap>target+36)late++;
+   if(n<32)return;
+   this.mean=Math.round(sum/n);this.fps=Math.round(1000*n/sum);
+   this.slow=late;this.frames=n;
+   if(late>=7){this.tier=Math.min(2,this.tier+1);good=0}
+   else if(late<2){if(++good>=4){this.tier=Math.max(0,this.tier-1);good=0}}
+   else good=0;
+   n=sum=late=0;
+  }
+ };
+}
 function roomView(root,scene,place,spots,start,choose,back,tick,opts){
  var current=start,timer,active=true,controls,buttons,busy=false,startZoom=0,holdZoom=false,holdTimer=null,live=null,msgUntil=0,rafId=0,dirty=true,g=null;
  opts=opts||{};
@@ -37,7 +56,7 @@ function roomView(root,scene,place,spots,start,choose,back,tick,opts){
   try{live=neighbourhood(cv,scene)}catch(e){console.warn(e)}
   cv.addEventListener('webglcontextlost',function(e){
    if(e&&e.preventDefault)e.preventDefault();
-   live=null;cv.style.visibility='hidden';placePins();poke();
+   live=null;cv.style.visibility='hidden';if(opts.lost)opts.lost();placePins();poke();
   });
   cv.addEventListener('webglcontextrestored',function(){
    try{live=neighbourhood(cv,scene)}catch(e){live=null}
@@ -99,8 +118,39 @@ function roomView(root,scene,place,spots,start,choose,back,tick,opts){
   if(window.visualViewport&&window.visualViewport.addEventListener)window.visualViewport.addEventListener('resize',fitRoom);
   [100,400,1000,2500,5000].forEach(function(ms){setTimeout(fitRoom,ms)});
  }
- function rest(){clearTimeout(timer);root.classList.add('lr-rest');poke()}
- function wake(){root.classList.remove('lr-rest');clearTimeout(timer);timer=setTimeout(rest,20000)}
+ var meter=roomBudget(),view=0,locked=false,changeAt=0,fadeTimer=0;
+ var shots=['The Strip','Closing Time','Lake Road','The Payphone','Last Customer','After Hours','Across the Lake'];
+ var duration=[155,128,195,141,174,152,225];
+ window.pellStats=function(){
+  return (live?'WebGL  '+cv.width+' × '+cv.height:'Illustrated fallback')+'   '+['Full','Light','Low'][meter.tier]+
+   '   '+(scene?place instanceof Function?place():place:shots[view])+'\n'+
+   (meter.frames?meter.fps+' fps   '+meter.mean+' ms   '+meter.slow+'/'+meter.frames+' slow   ':'Sampling frames   ')+meter.vertices+' vertices';
+ };
+ function setView(i){
+  view=i;changeAt=Date.now()+duration[i]*1000;
+  if(!scene&&typeof SCORE==='object'&&SCORE&&SCORE.view)SCORE.view(i);
+  poke()
+ }
+ function switchView(i,manual){
+  clearTimeout(fadeTimer);locked=manual;
+  if(manual||still){root.classList.remove('lr-dissolve');setView(i);return}
+  root.classList.add('lr-dissolve');
+  fadeTimer=setTimeout(function(){
+   setView(i);
+   fadeTimer=setTimeout(function(){root.classList.remove('lr-dissolve')},160)
+  },800)
+ }
+ function rest(){
+  clearTimeout(timer);root.classList.add('lr-rest');
+  if(!scene){locked=false;setView(0)}
+  poke()
+ }
+ function wake(){
+  if(!scene&&root.classList.contains('lr-rest')){
+   clearTimeout(fadeTimer);root.classList.remove('lr-dissolve');locked=false;setView(0);
+  }
+  root.classList.remove('lr-rest');clearTimeout(timer);timer=setTimeout(rest,20000)
+ }
  function paint(){
   buttons.forEach(function(b,i){b.classList.toggle('on',i===current);b.setAttribute('aria-pressed',String(i===current))});
   var a=spots[current];
@@ -114,6 +164,10 @@ function roomView(root,scene,place,spots,start,choose,back,tick,opts){
  function key(k){
   if(!active)return false;if(busy)return true;
   var resting=root.classList.contains('lr-rest');
+  if(!scene&&live&&resting&&(k===37||k===39)){
+   switchView((view+shots.length+(k===37?-1:1))%shots.length,true);return true
+  }
+  if(!scene&&resting&&locked&&k===40){locked=false;changeAt=Date.now()+duration[view]*1000;return true}
   wake();
   if(!scene&&k===40){if(!resting)rest();return true}
   if(k===13||k===415||k===10252){if(resting)return true;openSpot(current);return true}
@@ -144,7 +198,11 @@ function roomView(root,scene,place,spots,start,choose,back,tick,opts){
   b.onclick=function(e){e.stopPropagation();key(code)};controls.appendChild(b)
  }
  ctrl(39,'◀ ▶',spots.length===2?'Next door':'Look around');ctrl(13,'OK',scene?'Choose':'Go in');ctrl(27,'BACK',scene?'Outside':'Leave');
- root.onmousemove=wake;
+ var pointerX,pointerY;
+ root.onmousemove=function(e){
+  if(pointerX!==undefined&&(Math.abs(pointerX-e.clientX)+Math.abs(pointerY-e.clientY)>3))wake();
+  pointerX=e.clientX;pointerY=e.clientY;
+ };
  root.addEventListener('click',function(e){if(e.target===root)wake()});
  paint();
  setInterval(function(){if(active&&!root.hidden&&!root.classList.contains('lr-rest')&&Date.now()>msgUntil)get('.lr-sub').textContent=label(spots[current].sub)||''},3000);
@@ -171,7 +229,7 @@ function roomView(root,scene,place,spots,start,choose,back,tick,opts){
   return sc;
  }
  function light(x,y,w,h,c,a){
-  if(a<=.001||w<=0||h<=0)return;
+  if(meter.tier&&w<6||x+w<0||x-w>800||y+h<0||y-h>450||a<=.001||w<=0||h<=0)return;
   var sp=glowSprite(c);
   if(sp&&g.drawImage){
    g.globalAlpha=a>1?1:a;
@@ -215,6 +273,7 @@ function roomView(root,scene,place,spots,start,choose,back,tick,opts){
   if(wx!=='storm'||root.classList.contains('lr-rest')){nextFlash=0;flashUntil=0;thunderAt=0}
   if(!wet&&!snow)return;
   var count=wx==='drizzle'?160:wx==='storm'?470:snow?300:320;
+  count=Math.ceil(count*[1,.63,.36][meter.tier]);
   if(snow){
    for(b=0;b<3;b++){
     var zs=rainZ[b],as=(.09+.25*zs)*(night?1.9:1.4);
@@ -294,8 +353,12 @@ function roomView(root,scene,place,spots,start,choose,back,tick,opts){
   if(!active||root.hidden||document.hidden)return;
   if(!root.offsetWidth){rafId=requestAnimationFrame(draw)||0;return}
   var ambient=!scene&&root.classList.contains('lr-rest');
-  var minStep=(startZoom||returnTime)?32:(ambient?83:65);
+  if(ambient&&live&&!still&&!(opts.calm&&opts.calm())&&!locked&&changeAt&&Date.now()>=changeAt){
+   changeAt=0;switchView((view+1)%shots.length,false)
+  }
+  var minStep=(startZoom||returnTime)?32:(ambient?83:65)+[0,17,35][meter.tier];
   if(!dirty&&ms-last<minStep){rafId=requestAnimationFrame(draw)||0;return}
+  if(live&&!(opts.calm&&opts.calm()))meter.sample(ms,minStep);
   last=ms;dirty=false;
   var calm=!!(opts.calm&&opts.calm()),t=ms/1000;
   // a panel open over the room: its own window speaks, so the room's label and hints step aside
@@ -309,7 +372,7 @@ function roomView(root,scene,place,spots,start,choose,back,tick,opts){
     z=1-Math.min(1,Math.max(0,ms-returnTime-85)/325);
     if(!z)clearZoom();
    }
-   live(calm?2:t,current,spots,light,scene===1&&current<2?z:(z>0?1:0),ambient&&!calm&&!still,aim);
+   live(calm?2:t,current,spots,light,scene===1&&current<2?z:(z>0?1:0),ambient&&!calm&&!still,aim,view,meter);
    if(shelf&&aim&&aim.covers&&aim.sx&&z>.68){
     g.globalAlpha=Math.min(1,(z-.68)/.28);
     g.fillStyle='#10121b';
@@ -326,9 +389,9 @@ function roomView(root,scene,place,spots,start,choose,back,tick,opts){
    }
    if(calm){calmAgain();return}
   }
-  if(!scene){
+  if(!scene&&view!==5){
    var period=mode==='night'?42:24,q=((t+15)%period+period)%period,passIdx=Math.floor((t+15)/period);
-   if(q<5){if(!pass&&opts.car)opts.car();pass=true;if(!live)car(((passIdx%3)+3)%3===2?1010-q*240:-190+q*240)}else pass=false;
+   if(q<5){if(!pass&&opts.car&&view!==6&&view!==2)opts.car();pass=true;if(!live)car(((passIdx%3)+3)%3===2?1010-q*240:-190+q*240)}else pass=false;
    if(!live){var pulse=Math.sin(t*4)*.018+(t%11.3<.14?.11:0);
     light(585,189,104,45,'255,62,29',.095+pulse);light(743,43,45,34,'255,185,84',.14+.024*Math.sin(t*6));
     if(current===2)light(748,240,44,58,'95,196,184',.18);
@@ -340,7 +403,7 @@ function roomView(root,scene,place,spots,start,choose,back,tick,opts){
      if(typeof SCORE==='object'&&SCORE&&SCORE.cue)SCORE.cue('foghorn');
     }
    }else nextFoghorn=0;
-   weather(t);
+   if(view!==4)weather(t);
   }else if(scene===1){
    if(!live)light(601,95,83,63,'60,100,255',.17+Math.sin(t*7)*.045+Math.sin(t*13)*.03);
   }else if(!live){
@@ -351,7 +414,14 @@ function roomView(root,scene,place,spots,start,choose,back,tick,opts){
  if(document.addEventListener)document.addEventListener('visibilitychange',function(){if(document.hidden)stopDraw();else poke()});
  poke();
 
- return {pullBack:pullBack,stock:function(urls){if(live&&live.stock)live.stock(urls,poke)},key:key,paint:paint,select:focus,refresh:readWorld,
+ function dock(i,layout){
+  if(!live||scene!==1)return false;
+  layout.dock=true;
+  g.clearRect(0,0,800,450);
+  live(performance.now()/1000,i,spots,light,1,false,layout,0,meter);
+  return true
+ }
+ return {dock:dock,pullBack:pullBack,stock:function(urls){if(live&&live.stock)live.stock(urls,poke)},key:key,paint:paint,select:focus,refresh:readWorld,
   message:function(t,ms,sub){root.classList.add('lr-detail');get('.lr-label').textContent=t;get('.lr-sub').textContent=sub||'';msgUntil=Date.now()+(ms||3000);wake();setTimeout(function(){if(Date.now()>=msgUntil)paint()},(ms||3000)+50)},
   active:function(v){active=v;if(v){clearZoom();paint();poke()}else stopDraw()}}
 }

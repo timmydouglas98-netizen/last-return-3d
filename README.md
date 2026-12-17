@@ -6,17 +6,17 @@ Pell Lake keeps the real time of day but its own sun, so it gets dark around hal
 
 Each 3D scene is drawn at 640 × 360 in 15-bit colour with ordered dithering and nearest-neighbour textures, then scaled up, with a full-resolution interface over it. The renderer uses WebGL 1 with one static batch and one moving batch. If WebGL is unavailable, the illustrated rooms remain playable.
 
-## Pell Lake 0.8.0
+## Pell Lake 0.9.0
 
-Press **Down** on the street or leave it alone for 20 seconds. The clock and controls fade, the camera drifts slowly, and chimney smoke rises over the hall. Rain catches the lights on Lake Road. Press OK or Back once to wake the controls. This view runs inside the app and respects the TV's own sleep settings.
+Press **Down** on the street or wait 20 seconds for the controls to fade. Seven views take turns every few minutes, from the shops to the lakeside dock. **Left** and **Right** select and hold a view. **Down** resumes the rotation. **OK** or **Back** wakes the controls. Calm and reduced motion keep the camera still. The TV's sleep settings still apply.
 
-On widescreen TVs the shop camera uses the spacing of the two catalogue rows. Loaded posters appear on the rack as you approach, then their full-resolution versions take over. Missing covers keep their printed sleeves or the shop's display art until the catalogue appears.
+Look out for the early delivery van, weekend buses and late taxis. Each view has its own room or outdoor sounds. Set the season in the video store under **Front desk → Outside → Season**. Automatic follows a northern hemisphere calendar. Weather and time overrides are separate.
 
-The clerks and regulars have painted portraits wrapped around articulated models. Look for the upstairs blinds and the bottles behind the bar curtains. Choose Browse or New Releases to move towards the shelf and dissolve into the readable catalogue. Back returns to the room. Browse remembers your tape while the same aisle stays loaded. Calm skips the move and dissolve.
+On widescreen TVs, Browse and New Releases bring the camera up to the rack. The covers sharpen over the 3D cases and the renderer rests between movements. Back returns to the room. Browse remembers your last tape in the current aisle. Short lists, smaller screens and devices without WebGL use the flat catalogue.
 
 The TV starts at `app/pell.html`. The street, video store and karaoke bar travel in a single document. Only the active room is mounted. Switching rooms uses no external venue downloads or per-room cache. Update the TizenBrew module to pick up a new edition. The individual pages and release manifest remain for older clients and development.
 
-On the street tap **Up three times** within four seconds, or press Info three times (I on a keyboard). The service screen lists the installed package, active room and venue hashes. Back dismisses it. OK reopens the street. Yellow or Y loads the previous fixed-camera edition from `app/recovery.html`, which requires a connection when served through TizenBrew. Repeat to return. Recovery uses edition 0.7.0 from commit dd9b856. It shares preferences with the current test edition.
+On the street tap **Up three times** within four seconds, or press Info three times (I on a keyboard). The service screen lists the installed package, active room, venue hashes and live rendering measurements. The renderer reduces detail if frames repeatedly run late and gradually restores it when delivery stabilises. Back dismisses it. OK reopens the street. Yellow or Y loads the previous fixed-camera edition from `app/recovery.html`, which requires a connection when served through TizenBrew. Repeat to return. Recovery uses edition 0.8.0 from commit 839c556. It shares preferences with the current test edition.
 
 The payphone connects to KPLK unless a call is coming in. Toggle the instrumental programme there to leave room sounds on. The video store counter has a reservations pile. Live New Releases use printed title sleeves where image permissions prevent textures. The Courier follows Lake Road repairs and Pepper the cat over a repeating four-week calendar. Scenes pick up new physical props on entry.
 

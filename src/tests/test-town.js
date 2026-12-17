@@ -58,6 +58,8 @@ for(let scene=0;scene<3;scene++){
   assert.equal(subUploads.length,3)
   assert(subUploads.every(u=>u.x===0&&u.y===256&&u.w===256&&u.h===256))
  }
+ const staticCount=batches.length
+ assert.equal(staticCount,scene?1:4)
  const times=[2,11,20]
  for(let i=0;i<3;i++)frame(times[i],i,pins,(_u,_v,_w,_h,c)=>haloColors.add(c),i===2?0:.3)
  assert.equal(cv.style.visibility,'visible')
@@ -65,7 +67,7 @@ for(let scene=0;scene<3;scene++){
  assert(batches[0]>0)
  for(let i=0;i<3;i++){
   assert.equal(draws[2*i],batches[0])
-  assert.equal(draws[2*i+1],batches[i+1])
+  assert.equal(draws[2*i+1],batches[i+staticCount])
  }
  assert(batches.slice(1).every(n=>n>0))
  if(scene>0){
@@ -82,6 +84,15 @@ for(let scene=0;scene<3;scene++){
   assert.equal(fullUploads,1)
   assert(positions[2][2]<positions[0][2]&&positions[2][2]>16.5)
   gl.uniform3f=noop
+  // A change of position must not allocate a new atlas or draw other sets.
+  for(let view=0;view<7;view++)for(let tier of [0,2]){
+   let m={tier},n=draws.length
+   frame(11,0,pins,noop,0,true,null,view,m)
+   assert.equal(draws.length,n+2)
+   assert.equal(draws[n],staticMeshes[view===2?1:view===6?2:view===5?3:0].length)
+   assert(m.vertices>0&&m.vertices<90000)
+   assert.equal(fullUploads,1)
+  }
   // Verify skybox vertices fall inside z_ndc <= 1.0 and cover y = -8..46,
   // and verify distant Pell Lake horizon/ridge geometry at z ~ -38
   const m=staticMeshes[0]
@@ -145,6 +156,10 @@ for(let scene=0;scene<3;scene++){
    gl.uniform1f=noop
   }
   gl.uniform3f=noop
+  const cases=Array.from({length:28},(_,i)=>({x:.046+(i%14)*.07,y:.44+Math.floor(i/14)*.264}))
+  const dock={left:.046,top:.44,px:.07,py:.264,h:.19,w:.063,dock:true,cases}
+  frame(12,1,pins,noop,1,false,dock,0,{tier:1})
+  assert(dock.lens>0);assert.equal(fullUploads,1)
   frame.stock(Array.from({length:24},(_,i)=>({name:'Tape '+i,url:''})),noop)
   assert(subUploads.some(u=>u.x===1792&&u.w===240&&u.h===160))
   // Verify WORLD.odd('tape') renders the matte-black VHS cassette on the return counter

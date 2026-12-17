@@ -255,3 +255,10 @@ console.log("World tests: " + passed + " passed, 0 failed.");
  }
  assert.equal(phases.size,28)
 }
+for(let [i,season] of ['winter','spring','summer','autumn'].entries()){
+ const date=new Date(2026,i*3,14,18)
+ assert.equal(world({},date).season(),season)
+ const pinned=world({season:season,sky:'rain'},new Date(2026,4,1))
+ assert.equal(pinned.season(),season)
+ assert.equal(pinned.weather(),'rain')
+}

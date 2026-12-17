@@ -64,6 +64,11 @@
       [34, 16, 12, 16, 8, 8, 6, 0],   // summer
       [14, 12, 22, 24, 14, 12, 2, 0]  // autumn
     ];
+    var seasons=['winter','spring','summer','autumn'];
+    function season(d){
+      var name=prefs().season;
+      return seasons.indexOf(name)>=0?name:seasons[Math.floor((((d||new Date()).getMonth()+1)%12)/3)];
+    }
     function pick(weights, r) {
       var total = 0, i;
       for (i = 0; i < weights.length; i++) total += weights[i];
@@ -73,7 +78,7 @@
     }
     function townWeather(d) {
       d = d || new Date();
-      var mo = d.getMonth(), w = SEASON[mo === 11 || mo < 2 ? 0 : mo < 5 ? 1 : mo < 8 ? 2 : 3];
+      var w=SEASON[seasons.indexOf(season(d))];
       var day = dayKey(d), block = Math.floor(d.getHours() / 4);
       var front = pick(w, hash(day, 7));
       var k = hash(day, block, 3) < 0.7 ? front : pick(w, hash(day, block, 11));
@@ -264,14 +269,14 @@
       var kind = oddKind(dayKey(new Date(d.getTime() - 6 * 3600 * 1000)));
       if (kind && COURIER[kind] && hash(day, 223) < 0.5) return COURIER[kind];
       if (!kind && r < 0.04) return COURIER.rare[Math.floor(hash(day, 227) * COURIER.rare.length)];
-      var pool = r < 0.45 ? COURIER.season[mo === 11 || mo < 2 ? 0 : mo < 5 ? 1 : mo < 8 ? 2 : 3] : COURIER.all;
+      var pool = r < 0.45 ? COURIER.season[seasons.indexOf(season(d))] : COURIER.all;
       return pool[Math.floor(hash(day, 229) * pool.length)];
     }
     // tomorrow's front, the way the town's sky will mostly go (only meaningful for the town's own weather)
     function forecast(d) {
       d = d || new Date();
       var t = new Date(d.getFullYear(), d.getMonth(), d.getDate() + (d.getHours() < 5 ? 0 : 1), 12);
-      var mo = t.getMonth(), w = SEASON[mo === 11 || mo < 2 ? 0 : mo < 5 ? 1 : mo < 8 ? 2 : 3];
+      var w=SEASON[seasons.indexOf(season(t))];
       return pick(w, hash(dayKey(t), 7));
     }
     // Mr. Hale walks Biscuit along the Strip at the same times every evening, whatever the weather short of a storm.
@@ -284,6 +289,6 @@
       for (var i = 0; i < WALKS.length; i++) { var f = (s - WALKS[i] * 60) / WALK_S; if (f >= 0 && f < 1) return f; }
       return -1;
     }
-    return { district:district, log: log, tonight: tonight, lastNight: lastNight, newDay: newDay, markDay: markDay, notice: notice, forecast: forecast, walker: walker, sound: sound, cycleSound: cycleSound, soundWords: SOUND_WORDS, town: TOWN, kinds: KINDS, words: WORDS, mode: mode, modeAt: modeAt, sun: sun, weather: weather, townWeather: townWeather,
+    return { season:season, district:district, log: log, tonight: tonight, lastNight: lastNight, newDay: newDay, markDay: markDay, notice: notice, forecast: forecast, walker: walker, sound: sound, cycleSound: cycleSound, soundWords: SOUND_WORDS, town: TOWN, kinds: KINDS, words: WORDS, mode: mode, modeAt: modeAt, sun: sun, weather: weather, townWeather: townWeather,
       look: look, stamp: stamp, odd: odd, refresh: refresh, watch: watch, codeKind: codeKind };
   })();

@@ -148,3 +148,31 @@ for(const [scene,n] of [[0,3],[1,10],[2,7]]){
  drawFn(3000);assert(timer,'calm keeps looking, once a second')
 }
 console.log('All three rooms cycle in both directions, wake safely from rest, clamp edge pins, support arrival rhythm, sprite-cached halos, batched rain, keep calm rooms painting and handle Samsung Back + Backspace')
+
+// The automatic cycle never wakes the HUD. A manual change holds the view
+// until Down resumes rotation. The first OK after a long idle is wake-only.
+{
+ const b=env.roomBudget()
+ let t=100
+ for(let i=0;i<64;i++)b.sample(t+=145,65)
+ assert.equal(b.tier,2)
+ b.sample(t+=5000,65)
+ for(let i=0;i<256;i++)b.sample(t+=67,65)
+ assert.equal(b.tier,0)
+ assert.equal(b.fps,15)
+ let now=100000,draw,chosen=0,views=[]
+ const root=element(()=>({clearRect(){}}))
+ let sceneEnv={...env,Date:{now:()=>now},WORLD:{mode:()=>'day',weather:()=>'clear',stamp:()=>({})},
+  window:{...env.window},neighbourhood:()=>function(t,c,p,l,z,rest,aim,v){views.push(v)},
+  requestAnimationFrame(fn){draw=fn;return 1}}
+ vm.runInNewContext(fs.readFileSync(__dirname+'/../scenes/room.js','utf8'),sceneEnv)
+ const v=sceneEnv.roomView(root,0,'Lake',[{at:[1,1],flat:[1,1],title:'A'}],0,()=>chosen++,()=>{},()=>{},{fitted:true})
+ v.key(40);draw(now)
+ for(let i=1;i<=7;i++){v.key(39);draw(now+=110);assert.equal(views.pop(),i%7)}
+ v.key(37);draw(now+=600000);assert.equal(views.pop(),6)
+ assert(!root.classList.contains('lr-dissolve'))
+ v.key(40);draw(now+=240000);assert(root.classList.contains('lr-dissolve'))
+ timers.filter(t=>t.ms===800).pop().fn()
+ draw(now+=820);assert.equal(views.pop(),0)
+ v.key(13);assert.equal(chosen,0);assert(!root.classList.contains('lr-rest'))
+}

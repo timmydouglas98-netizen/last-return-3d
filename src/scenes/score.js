@@ -15,19 +15,43 @@ var SCORE=(function(){
  }
  // The radio takes a minute off between sets. Sound outside it stays local.
  function airtime(n){return station&&Math.floor(n/256)%4!==3}
+ // Sparse, offset phrases share the existing noise buffer and room return.
+ // Silence in one layer leaves space for the sounds further down the street.
+ var vista=0;
  function foley(t,n){
-  if(n%64!==0)return
-  var bar=Math.floor(n/64)
-  if(S.scene===0){
-   hiss(340,.75,t,9,.052,room,3.8,bar%2?.6:-.68)
-   if(bar%5===1&&hour()<22)for(var i=0;i<3;i++)tone(1570+i*154,t+i*.17,.21,.011,room,'sine',.025,1760+i*110,.55)
-  }else if(S.scene===1){
-   if(bar%3===0){tone(205,t,2.4,.018,room,'triangle',.42,410,-.4);hiss(1700,.9,t,2.38,.024,room,.35,-.4)}
-   else{hiss(850,2,t,.13,.068,room,.01,.45);tone(142,t+.09,.145,.042,room,'triangle',.002,90,.42)}
+  if(n%16)return;
+  var b=Math.floor(n/16),q=b%17,h=hour(),inside=S.scene===1||vista===4,bar=S.scene===2||vista===5;
+  if(bar){
+   if(q===0||q===9){
+    tone(188,t,.14,.039,room,'triangle',.003,84,.57);
+    [1480,2338,1723].forEach(function(f,i){tone(f,t+.08+i*.113,.45,.017,room,'sine',.002,f*.985,.52)})
+   }
+   if(q===4||q===14){
+    hiss(423,3.8,t,3.3,.046,room,.42,-.57);hiss(849,3,t+.35,1.76,.021,room,.31,-.53)
+   }
+   if(q===11){hiss(243,1.6,t,.27,.056,room,.012,.13);tone(106,t+.16,.28,.031,room,'triangle',.013,65,.1)}
+  }else if(inside){
+   if(q===0){tone(63,t,13,.024,room,'sine',1.6,62,-.72);hiss(159,3,t,12,.055,room,1,-.72)}
+   if(q===8||q===15){
+    hiss(1450,1.2,t,.32,.041,room,.029,.47)
+    tone(227,t+.24,.162,.046,room,'triangle',.004,93,.46)
+    tone(121,t+.37,.093,.036,room,'triangle',.004,86,.42)
+   }
+   if(b%5===1)tone(118,t,12,.009,room,'sine',1,119,.18)
   }else{
-   hiss(540,2,t,2.4,.037,room,.55,.55)
-   ;[1340,2040,1280].forEach(function(f,i){tone(f,t+i*.15,.45,.024,room,'sine',.002,f*.99,-.35)})
+   if(b%4===0)hiss(vista===6?630:342,.79,t,10,.053,room,3.1,b%8?.71:-.78)
+   if(vista===6&&b%3===1){hiss(1200,1.5,t,2.4,.051,room,.76,-.36);hiss(640,.8,t+1,2,.042,room,.7,.4)}
+   if(q===3&&vista!==6)tone(99,t,9,.013,room,'triangle',1.8,99.6,-.74)
+   if(b%51===17&&h<23&&vista!==6)for(var k=0;k<2;k++){
+    tone(302,t+k*.36,.23,.016,room,'triangle',.05,143,.72)
+    hiss(486,2,t+k*.36,.24,.026,room,.034,.72)
+   }
+   if(q===6&&h<22&&typeof WORLD==='object'&&WORLD.season&&WORLD.season()!=='winter')
+    for(var i=0;i<3;i++)tone(1570+i*154,t+i*.17,.21,.011,room,'sine',.025,1760+i*110,.55)
+   if(station&&q===13&&vista!==6&&h>=17)for(var j=0;j<3;j++)
+    tone([294,349,330][j],t+j*.59,1.2,.021,filter,'triangle',.28,[298,345,327][j],.77)
   }
+  if(S.wet&&b%3===0&&vista!==6)for(var r=0;r<3;r++)hiss(2700+r*688,3,t+r*.29,.126,.028,rainBus,.004,r*.56-.72)
  }
  function shouldRun(){return S.level!=='off'&&!S.hush&&!document.hidden}
  function stopTimer(){if(timer){clearInterval(timer);timer=null}synced=false}
@@ -104,12 +128,13 @@ var SCORE=(function(){
  function hour(){return new Date().getHours()}
  function lateness(){var h=hour();return h>=1&&h<5?2:h>=22||h<1?1:0} // 0 evening, 1 late, 2 small hours
  function mix(){
-  if(!ctx)return;var t=ctx.currentTime,sc=S.scene,late=lateness();
+  if(!ctx)return;var t=ctx.currentTime,sc=S.scene||(vista===4?1:vista===5?2:0),late=lateness();
   var lvl=!shouldRun()?0:S.level==='quiet'?.32:sc===1?.42:sc===2?.6:.74;
   var streetDrums=S.door===1?.63:S.door===2?.22:.28;
   var streetFreq=S.door===1?1100:S.door===2?420:490;
   var drums=(sc===2?1:sc?.52:streetDrums)*(late===2?0:late===1?.55:1);
-  var set=[[master.gain,lvl],[rainBus.gain,(S.wet?1:.08)*(sc?.14:1)],[filter.frequency,sc===2?6400:sc?2150:streetFreq],[band.gain,drums],[pad.gain,(sc===2?.45:.85)*(late===2?1.15:1)]];
+  if(vista===6||vista===2){streetFreq=285;drums*=.16}
+  var set=[[master.gain,lvl],[rainBus.gain,(S.wet?1:.08)*(sc?.14:1)],[filter.frequency,sc===2?6400:sc?2150:streetFreq],[band.gain,drums],[pad.gain,(vista===6?.14:sc===2?.45:.85)*(late===2?1.15:1)]];
   for(var i=0;i<set.length;i++)set[i][0].setTargetAtTime(set[i][1],t,set[i][0]===master.gain?.09:.42)
  }
  function hz(n){return 440*Math.pow(2,(n-69)/12)}
@@ -174,7 +199,7 @@ var SCORE=(function(){
  function cue(kind){
   if(!ctx||!shouldRun()||ctx.state!=='running')return;var t=ctx.currentTime;
   if(kind==='door'){hiss(410,.7,t,.43,.22,master);[1318,988].forEach(function(f,i){tone(f,t+.17*i,1.56,.064,room);tone(f*2.01,t+.17*i,.62,.014,room)})}
-  else if(kind==='car'){var p=hiss(485,.53,t,6,.19,rainBus,2.6,-.95);if(p.pan)p.pan.linearRampToValueAtTime(.95,t+4.2);tone(92,t,5,.048,rainBus,'triangle',2.1,55)}
+  else if(kind==='car'){var p=hiss(485,.53,t,6,S.wet?.134:.076,room,2.6,-.95);if(p.pan)p.pan.linearRampToValueAtTime(.95,t+4.2);tone(92,t,5,.037,room,'triangle',2.1,55)}
   else if(kind==='collar'){[1900,2550,1980,2600].forEach(function(f,i){tone(f,t+.19*i,.18,.013,room,'sine',.006,0,-.6+i*.1)})}
   else if(kind==='ring'){stopCue('ring');for(var k=0;k<2;k++){ringBurst(440,t+k*3.2);ringBurst(480,t+k*3.2)}}
   else if(kind==='cursor'){tone(620,t,.035,.038,room,'sine',.002,380)}
@@ -203,5 +228,5 @@ var SCORE=(function(){
  }
  // o: any of {scene: 0 street | 1 video store | 2 bar, door: which shop you're facing on the street, wet, level, hush}
  function set(o){for(var k in o)S[k]=o[k];if(shouldRun()){if(!ctx)start();else syncPower()}else syncPower()}
- return {toggle:toggle,tuned:function(){return station},start:start,set:set,cue:cue,stopCue:stopCue,mix:mix}
+ return {view:function(i){vista=i;mix()},toggle:toggle,tuned:function(){return station},start:start,set:set,cue:cue,stopCue:stopCue,mix:mix}
 })();

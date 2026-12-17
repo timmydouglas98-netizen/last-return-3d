@@ -8,7 +8,7 @@
   function flyTransform(a, b, k, lift, tilt) {
     var s = a.width / b.width, sc = s + (1 - s) * (1 - k);
     var dx = (a.left + a.width / 2) - (b.left + b.width / 2), dy = (a.top + a.height / 2) - (b.top + b.height / 2);
-    return "translate(" + (dx * k).toFixed(1) + "px," + (dy * k - lift).toFixed(1) + "px) scale(" + sc.toFixed(3) + ") rotate(" + tilt + "deg)";
+    return "translate(" + (dx * k).toFixed(1) + "px," + (dy * k - lift).toFixed(1) + "px) scale(" + sc.toFixed(3) + ") rotate(" + tilt + "deg) perspective(950px) rotateY(" + (-13*Math.sin(k*Math.PI)) + "deg)";
   }
   function liftFrom(box) {
     var src = pickSrc; pickSrc = null;
@@ -736,6 +736,11 @@
       save("fnv-prefs", prefs);
       applyDecorations();
       outsidePanel(modal.idx);
+    }
+    else if (act === "season-mode") {
+      var seasons=['calendar','spring','summer','autumn','winter'];
+      prefs.season=seasons[(seasons.indexOf(prefs.season||'calendar')+1)%seasons.length];
+      save('fnv-prefs',prefs); outsidePanel(modal.idx);
     }
     else if (act === "time-mode") { var tm = ["clock", "dusk", "night"]; prefs.time = tm[(tm.indexOf(prefs.time || "clock") + 1) % 3]; save("fnv-prefs", prefs); if (typeof syncWorldVisuals === "function") syncWorldVisuals(); outsidePanel(modal.idx); }
     else if (act === "golook") { closeModal(); FSN.go("street"); }

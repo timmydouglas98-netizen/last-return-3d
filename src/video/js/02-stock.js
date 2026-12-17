@@ -46,6 +46,7 @@
     // 0.25: Pell Lake. A pinned weather carries over; "live" and the old front-door setting give way to the town's own sky and the real clock
     if (p.sky === undefined && p.wxMode && p.wxMode !== "live") p.sky = p.wxMode;
     delete p.wxMode; delete p.outside;
+    if (['calendar','spring','summer','autumn','winter'].indexOf(p.season)<0)delete p.season;
     if (p.time && ["clock", "dusk", "night"].indexOf(p.time) === -1) delete p.time;
     if (p.sky && ["town", "live", "clear", "cloudy", "overcast", "fog", "drizzle", "rain", "storm", "snow"].indexOf(p.sky) === -1) delete p.sky;
     if (p.deco === "xmas") p.deco = "holiday";

@@ -226,6 +226,7 @@
     renderWallPosters(list, blind);
     stepCache = [0, 0, 0];
     setTimeout(loadVisibleCovers, 0);
+    if(typeof redrawRack==='function')redrawRack();
   }
   function emptyMessage() {
     if (rewindYear()) return "Nothing on this shelf by<b>" + rewindYear() + "</b>yet. Try a later year.";
@@ -292,6 +293,19 @@
       if (!step) return;
       var i0 = Math.max(0, Math.floor((sh.scrollLeft - sh.clientWidth * 0.4) / step));
       var i1 = Math.min(tapes.length - 1, Math.ceil((sh.scrollLeft + sh.clientWidth * 1.4) / step));
+      if(isTV()){
+        var last=sh._loadedRange;
+        if(last)for(var k=last[0];k<=last[1];k++){
+          if(k>=i0&&k<=i1||!tapes[k])continue;
+          var cover=tapes[k].querySelector('.cover[data-loading]');
+          if(cover){
+            var img=cover.querySelector('img');if(img)img.remove();
+            cover.classList.remove('has-poster');cover.removeAttribute('data-loading');
+            cover._pending=null;
+          }
+        }
+        sh._loadedRange=[i0,i1];
+      }
       for (var i = i0; i <= i1; i++) loadCover(tapes[i]);
     });
   }
@@ -354,6 +368,10 @@
     if (parent && (parent.classList.contains("shelf") || parent.id === "signs")) {
       var target = el.offsetLeft - parent.clientWidth / 2 + el.offsetWidth;
       parent.scrollLeft = Math.max(0, target);
+      if(isTV()&&parent.classList.contains('shelf')){
+        var pair=$(parent.id==='shelf0'?'shelf1':'shelf0');
+        if(pair)pair.scrollLeft=parent.scrollLeft;
+      }
       if (parent.classList.contains("shelf")) loadVisibleCovers(); else signArrows();
     }
     if (el.classList.contains("tape")) {
@@ -363,6 +381,7 @@
       if (!el.getAttribute("data-blind") && it && it.genres && it.genres[0]) lastGenre = it.genres[0];
     }
     showTag(el);
+    if(typeof redrawRack==='function')redrawRack();
     // phones scroll the page; the TV layout fits on one screen
     if (!atDoor && r && (r.top < 0 || r.bottom > window.innerHeight)) window.scrollTo(0, window.pageYOffset + r.top - window.innerHeight * 0.35);
     if (!quiet) { var nowT = Date.now(); moveStreak = nowT - moveClock < 320 ? moveStreak + 1 : 1; moveClock = nowT; sfx(moveStreak > 4 ? "tickfast" : "tick"); }
@@ -391,7 +410,8 @@
     cov.setAttribute("data-loading", "1");
     var img = new Image();
     img.alt = "";
-    img.onload = function () { cov.insertBefore(img, cov.firstChild); cov.classList.add("has-poster"); };
+    cov._pending=img;
+    img.onload = function () { if(cov._pending!==img)return; cov._pending=null;cov.insertBefore(img, cov.firstChild); cov.classList.add("has-poster"); };
     img.src = cov.getAttribute("data-poster");
   }
   // Holding an arrow sends repeats faster than the TV can draw. Move once per drawn frame; if more presses arrive

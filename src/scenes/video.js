@@ -22,7 +22,8 @@ function cutView(fn,instant){
 // dissolve. Stop WebGL first. No framebuffer copies or extra render targets.
 // Measure only at the boundary. Both tape rows remain laid out behind
 // the foyer. Offset metrics ignore the focused box's raised cover.
-function rackAim(i,entering){
+function rackAim(i,entering,dock){
+ if(entering)dockChoice=i;
  if(entering&&i===1){
   if(aisle!=='new')selectAisle('new');
   $('shelf0').scrollLeft=$('shelf1').scrollLeft=0;
@@ -31,42 +32,77 @@ function rackAim(i,entering){
  if(!isTV()||!shelfState.faces||shelfState.nRows!==2)return null;
  var a=$('shelf0'),b=$('shelf1');
  var first=a.querySelector('.tape'),second=b.querySelector('.tape');
- if(!first||!second||!first.nextElementSibling)return null;
+ if(!first||!second||!first.nextElementSibling||a.children.length<5)return null;
  var frame=foyer.getBoundingClientRect(),upper=a.getBoundingClientRect(),lower=b.getBoundingClientRect();
  var px=(first.nextElementSibling.offsetLeft-first.offsetLeft)/frame.width;
  var py=(lower.top+second.offsetTop-upper.top-first.offsetTop)/frame.height;
  if(!(px>.04&&px<.14&&py>.16&&py<.38))return null;
  var left=(upper.left-frame.left+first.offsetLeft+first.offsetWidth/2-a.scrollLeft)/frame.width;
  if(left<0)left+=Math.ceil(-left/px)*px;
+ if(left>.135||left<.05)left=.092;
  var top=(upper.top-frame.top+first.offsetTop+first.offsetHeight/2)/frame.height;
  // Reuse only decoded images. Keep remote artwork out of the WebGL atlas.
- // Each row scrolls independently, so find its own first visible case.
- var covers=[];
- if(!shelfState.blind)[a,b].forEach(function(row,r){
+ // Measure both rows after scrolling and centring short aisles.
+ var covers=[],cases=[];
+ [a,b].forEach(function(row,r){
   var offset=row.getBoundingClientRect().left-frame.left-row.scrollLeft;
   var start=Math.max(0,Math.floor(row.scrollLeft/(px*frame.width)));
   for(var j=start;j<row.children.length&&j<start+14;j++){
    var el=row.children[j],cx=(offset+el.offsetLeft+el.offsetWidth/2)/frame.width;
-   if(cx<0||cx>1||el.getAttribute('data-blind'))continue;
+   if(cx<0||cx>1)continue;
+   cases.push({x:cx,y:top+py*r});
+   if(dock||shelfState.blind||el.getAttribute('data-blind'))continue;
    var img=el.querySelector('.cover img');
    if(img&&img.complete&&img.naturalWidth)covers.push({img:img,x:cx,y:top+py*r});
   }
  });
- return {left:left,top:top,px:px,py:py,covers:covers,w:first.offsetWidth/frame.width,h:first.offsetHeight/frame.height};
+ return {left:left,top:top,px:px,py:py,cases:cases,covers:covers,w:first.offsetWidth/frame.width,h:first.offsetHeight/frame.height};
 
 }
+// The catalogue borrows the same camera as the approach. Stamp only the
+// visible cases onto its backing board and leave WebGL asleep between moves.
+var dockChoice=0,dockFrame=0;
+function releaseRack(){
+ foyer.classList.remove('docked');
+ if(dockFrame)cancelAnimationFrame(dockFrame);
+ dockFrame=0;
+}
+function dockRack(){
+ dockFrame=0;
+ if(atDoor||document.hidden||foyer.classList.contains('rack-out')||!videoRoom)return;
+ foyer.hidden=false;
+ var aim=isTV()&&Math.abs(window.innerWidth/window.innerHeight-16/9)<.08&&rackAim(dockChoice,false,true);
+ if(!aim||!videoRoom.dock(dockChoice,aim)){
+  releaseRack();foyer.hidden=true;return
+ }
+ foyer.classList.add('docked')
+}
+function redrawRack(){
+ if(!atDoor&&!dockFrame)dockFrame=requestAnimationFrame(dockRack)
+}
+window.addEventListener('resize',function(){
+ if(shelfState&&shelfState.faces&&shelfState.nRows!==(isTV()?2:3))renderAll(true);
+ redrawRack();
+});
+document.addEventListener('visibilitychange',function(){if(!document.hidden)redrawRack()});
 var rememberedTape=null,rackTimer=0;
 function endRackCut(){
  clearTimeout(rackTimer);
  foyer.classList.remove('rack-out','rack-in');
- foyer.hidden=!atDoor;
+ if(atDoor)foyer.hidden=false;else dockRack();
 }
 function rackCut(go,opening){
- endRackCut();
+ clearTimeout(rackTimer);foyer.classList.remove('rack-in','rack-out');
+ var wasDocked=foyer.classList.contains('docked');
+ releaseRack();
  go();
- if(isCalm()||window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+ if(opening){
+  dockRack();
+  if(foyer.classList.contains('docked'))return
+ }
+ if(isCalm()||window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches){endRackCut();return}
  foyer.hidden=false;
- if(!opening)videoRoom.pullBack();
+ if(!opening){videoRoom.pullBack();if(wasDocked)return}
  foyer.classList.add(opening?'rack-out':'rack-in');
  rackTimer=setTimeout(endRackCut,245);
 }
@@ -77,6 +113,7 @@ function enterAisle(key,instant){
  }
  var wasDoor=atDoor;
  function go(){
+  if(key==='new')dockChoice=1;else if(!key)dockChoice=0;
   atDoor=false;foyer.hidden=true;videoRoom.active(false);
   if(key&&aisle!==key)selectAisle(key);
   var r=rowKinds.indexOf('shelf');
@@ -106,7 +143,7 @@ function lobby(instant){
   if(tape)rememberedTape={aisle:aisle,id:tape.getAttribute('data-id')};
  }
  function go(){
-  atDoor=true;
+  releaseRack();atDoor=true;
   foyer.hidden=false;videoRoom.active(true);
   if(typeof updateHumLevel==='function')updateHumLevel();
   updateClockState();
@@ -117,6 +154,8 @@ function lobby(instant){
 function roomAction(i){
  if(modal||P||osk||trailerView)return;
  audioReady();sfx('press');
+ if(i===10){if(aisleList('staff').length)enterAisle('staff');else clerk('These are the three I’d take home tonight.');return}
+ if(i===11){enterAisle('blind');return}
  if(i===9){
   var held=aisleList('hold').length?'hold':aisleList('lib').length?'lib':null;
   if(held)enterAisle(held);else toast('Put a tape on hold and we’ll keep it here.',3200)
@@ -141,8 +180,10 @@ var videoRoom=roomView(foyer,1,function(){return prefs.storeName||'Friday Night 
  {at:[655,667],flat:[768,809],title:'Rewind Night',sub:function(){return rewindY?'Set to '+rewindY+'  ·  Choose another year':'Pick a year and restock the shop'},pin:'Rewind Night'},
  {at:[164,804],flat:[154,853],title:'Back outside',sub:'The Strip, and the karaoke bar next door',pin:'Door',exit:true},
  {at:[1375,762],flat:[1108,841],title:'Return slot',sub:function(){return WORLD.odd('tape')?'There’s a tape in the slot you don’t remember renting':'Look through the tapes you’ve watched'},pin:'Returns'},
- {at:[1252,548],flat:[1028,602],title:'Reservations',sub:function(){var count=aisleList('hold').length;return count?count+' on hold':aisleList('lib').length?'Your library':'No tapes waiting'},pin:'Holds'}
-],0,roomAction,function(){FSN.go('street')},function(){sfx('tick')},{area:'The Strip',calm:isCalm,rackAim:rackAim,covered:function(){return !!(modal||osk||P||demoOn||trailerView)}});
+ {at:[1252,548],flat:[1028,602],title:'Reservations',sub:function(){var count=aisleList('hold').length;return count?count+' on hold':aisleList('lib').length?'Your library':'No tapes waiting'},pin:'Holds'},
+ {at:[708,352],flat:[665,365],title:'Staff picks',sub:'Notes from the clerks',pin:'Staff'},
+ {at:[610,787],flat:[725,778],title:'Blind date',sub:'Wrapped in brown paper',pin:'Mystery'}
+],0,roomAction,function(){FSN.go('street')},function(){sfx('tick')},{area:'The Strip',calm:isCalm,lost:function(){releaseRack();foyer.hidden=!atDoor},rackAim:rackAim,covered:function(){return !!(modal||osk||P||demoOn||trailerView)}});
 // the strip's tape, heard through the wall; it stops for a film or a trailer
 function storeMusic(){SCORE.set({scene:1,level:prefs.sound?(prefs.quiet?'quiet':'on'):'off',wet:/rain|storm|drizzle/.test(WORLD.weather()),hush:!!(P||trailerView)})}
 setInterval(storeMusic,1000);storeMusic();

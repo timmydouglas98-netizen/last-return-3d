@@ -88,3 +88,8 @@ html.calm .lr-arrive .lr-place, html.calm .lr-arrive .lr-box { opacity: 1; trans
 .lr-room .lr-pin:not(.on) i{opacity:.54;width:10px;height:10px}
 .lr-room .lr-door.on:before{top:150px;bottom:auto}
 .lr-room .lr-box,.lr-room .lr-clock{background:rgba(14,24,29,.9);border:2px solid #c7baa2;box-shadow:0 0 0 2px #181617}
+
+/* Fade through deep blue when the projector changes views. */
+#strip:after { content:""; position:absolute; inset:0; top:0;right:0;bottom:0;left:0; pointer-events:none; background:#0b101a; opacity:0; transition:opacity .78s ease; }
+#strip.lr-dissolve:after {opacity:1}
+#strip:not(.lr-rest):after {transition:none}

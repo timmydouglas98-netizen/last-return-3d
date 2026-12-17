@@ -1757,10 +1757,45 @@ body.night .logo { box-shadow: 0 0 0 2px rgba(241,228,194,.25), 0 0 34px rgba(24
 /* Keep the hidden aisle measurable for catalogue updates, but outside the
    focus order and invisible in the margins of non-widescreen displays. */
 #foyer{position:fixed;box-shadow:0 0 0 300vmax #080909}
-#foyer:not([hidden]):not(.rack-out):not(.rack-in) + .store{visibility:hidden;pointer-events:none}
+#foyer:not([hidden]):not(.docked):not(.rack-out):not(.rack-in) + .store{visibility:hidden;pointer-events:none}
 
 /* Carry the brass lip of the navy rack into the readable view. */
 .store .shelf-wrap::after { background: #20365a; border-top-color: #cb9342; }
 #foyer.rack-out { pointer-events: none; animation: rack-out 215ms ease-in-out both; }
 #foyer.rack-in { animation: rack-out 175ms ease-in-out reverse both; }
 @keyframes rack-out { from { opacity: 1; } to { opacity: 0; } }
+
+/* The close-up is still the shop. Leave the rack and its wall in WebGL,
+   and lay the two crisp rows and the remote controls over it. */
+#foyer.docked {z-index:0;pointer-events:none}
+#foyer.docked .lr-hud,#foyer.docked .lr-pin,#foyer.docked .lr-air {display:none}
+#foyer.docked + .store {z-index:1;background:transparent}
+#foyer.docked + .store .fixture,
+#foyer.docked + .store .slat,
+#foyer.docked + .store .shelf,
+#foyer.docked + .store .top,
+#foyer.docked + .store .wall {background:transparent;box-shadow:none;border-color:transparent}
+#foyer.docked + .store .side,
+#foyer.docked + .store .ceil,
+#foyer.docked + .store .wall>* {visibility:hidden}
+#foyer.docked + .store .wall .painted {
+ visibility:visible; display:block; position:absolute; top:auto;bottom:3%;left:50%;
+ transform:translateX(-50%);width:auto;max-width:82%;white-space:nowrap;
+ background:#192b41;padding:.35vh 3vw .7vh;box-shadow:0 3px 0 #111b29;
+ font:4.6vh/1.1 var(--lr-ui) !important;text-transform:uppercase;
+ letter-spacing:.1em;color:#f7e6bf;text-shadow:none;
+}
+#foyer.docked + .store .shelf-wrap::before {display:none}
+#foyer.docked + .store .standee {display:none}
+#foyer.docked + .store .shelf-wrap::after {background:#173337;border-color:#c49852}
+#foyer.docked + .store .floor {background:#10161c}
+#foyer.docked + .store .carpet {opacity:.32}
+#foyer.docked + .store .tape.focused {transform:translateY(-.9vh) scale(1.07)}
+
+@media (prefers-reduced-motion:no-preference) {
+ html:not(.calm) #foyer.docked + .store .signs-wrap,
+ html:not(.calm) #foyer.docked + .store .floor {
+  animation:rackLabels 160ms ease-out both;
+ }
+}
+@keyframes rackLabels {from {opacity:0} to {opacity:1}}

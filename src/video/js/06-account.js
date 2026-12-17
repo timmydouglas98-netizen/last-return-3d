@@ -639,6 +639,7 @@
       '<div class="actions">' +
       '<button class="btn" data-m="wx-mode">Weather: ' + wxLabel + "</button>" +
       '<button class="btn" data-m="time-mode">Time on the strip: ' + { clock: "Real clock", dusk: "Always dusk", night: "Always night" }[prefs.time || "clock"] + "</button>" +
+      '<button class="btn" data-m="season-mode">Season · ' + (prefs.season && prefs.season!=='calendar'?prefs.season:'calendar ('+WORLD.season()+')') + '</button>' +
       '<button class="btn" data-m="deco-mode">Decorations: ' + esc(decoLabel) + "</button>" +
       '<button class="btn primary" data-m="golook">Step outside and look</button>' +
       '<button class="btn" data-m="desk">Back to the front desk</button></div>' +
