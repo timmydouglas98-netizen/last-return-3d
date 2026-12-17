@@ -5,7 +5,7 @@ html,body{margin:0;background:#000;overflow:hidden}
 <script>
 (function(){
 "use strict";
-var APP_VERSION = "1.4.0";
+var APP_VERSION = "1.5.0";
 /* @@SHARED_VENUE_BRIDGE@@ */
 /* @@SHARED_WORLD@@ */
 /* @@SHARED_UI@@ */
@@ -18,15 +18,16 @@ function wet(){return /rain|storm|drizzle/.test(WORLD.weather())}
 function music(){SCORE.set({scene:0,door:venue,wet:wet(),level:WORLD.sound()})}
 function change(i){armed=0;venue=i;music();SCORE.cue('tap');UI.unsay(root)}
 // the payphone: a dial tone, most nights. On the odd night it rings for a few minutes at 1:17 or 3:00.
-var LINES=['“Hello? … Sorry. Wrong number.” A pause. “Is it snowing there too?” Click.',
- 'Static, then a radio very far away, playing the same song as the street.',
- 'A woman’s voice: “Tell Gus the tape’s in the slot.” Click.',
- 'Someone breathes in, as if to speak. They don’t. The line stays open a long time.'];
+var LINES=['“Is this the video shop? Could you tell Gus I’m five minutes away?”',
+ '“They’re playing our song on KPLK.” The caller holds the phone up to the radio.',
+ '“Tell Rhonda to save me a seat. The bus is just pulling in.”',
+ '“You found my scarf? Oh, you’re outside. I’ll try the shop.”'];
 function ringing(){return WORLD.odd('phone')}
 function phone(){
  if(SCORE.stopCue)SCORE.stopCue('ring');
  if(ringing()){var d=new Date();SCORE.cue('tap');WORLD.log('phone','Answered the payphone at '+WORLD.stamp(d).time.toLowerCase());UI.say(root,LINES[(d.getDate()+d.getMonth())%LINES.length],'Payphone',9000);return}
- UI.say(root,'You lift the receiver. A dial tone, and somewhere under it, the lake. You hang it back up.','Payphone',5000)
+ var tuned=SCORE.toggle();
+ UI.say(root,tuned?'The request line clicks on. Marv is back on air.':'The radio goes quiet. You can hear the lake from here.','KPLK 1340 AM',4000)
 }
 setInterval(function(){if(ringing()&&!document.hidden)SCORE.cue('ring')},12000);
 function visit(i){
@@ -45,9 +46,9 @@ function back(){
 }
 var FORECAST={clear:'clear skies',cloudy:'a few clouds',overcast:'grey skies',fog:'fog off the lake',drizzle:'drizzle',rain:'rain',storm:'storms',snow:'snow'};
 var stripView=roomView(root,0,'The Strip',[
- {door:true,at:[700,640],flat:[616,539],title:function(){return vp.storeName||'Friday Night Video'},sub:'Browse the tapes  ·  Pick up where you left off'},
- {door:true,at:[1465,640],flat:[1358,539],title:function(){return bp.barName||'Saturday Night Karaoke'},sub:'Choose a song  ·  Send a request from your phone'},
- {at:[1800,560],flat:[1790,560],title:'The payphone',sub:function(){return ringing()?'It’s ringing.':'Twenty cents, local calls'},pin:'Payphone',exit:true}
+ {door:true,at:[700,640],flat:[616,539],title:function(){return vp.storeName||'Friday Night Video'},sub:''},
+ {door:true,at:[1465,640],flat:[1358,539],title:function(){return bp.barName||'Saturday Night Karaoke'},sub:''},
+ {at:[1800,560],flat:[1790,560],title:'The payphone',sub:function(){return ringing()?'It’s ringing.':SCORE.tuned()?'KPLK 1340 AM  ·  Turn radio off':'KPLK 1340 AM  ·  Turn radio on'},pin:'Payphone',exit:true}
 ],venue,visit,back,change,{car:function(){SCORE.cue('car')},calm:function(){return vp.atmos==='calm'||vp.atmos==='light'}});
 UI.screen();
 // a new day in Pell Lake: its card, once, the first time you arrive after 5am
@@ -76,7 +77,7 @@ function dayCard(){
 var walkSeen=false;
 function passing(){
  var on=WORLD.walker()>=0;
- if(on&&!walkSeen&&!carding&&!document.hidden){walkSeen=true;stripView.message('Mr. Hale, walking Biscuit',8000,WORLD.weather()==='snow'?'Same time every night, snow or no snow':'Same time every night')}
+ if(on&&!walkSeen&&!carding&&!document.hidden){walkSeen=true;SCORE.cue('collar')}
  if(!on)walkSeen=false;
 }
 setInterval(passing,2000);

@@ -326,6 +326,10 @@
     renderSigns(); if (keepFocus) redrawShelves(); else { renderShelves(); rebuildRows(); } updateCounter();
     if (!keepFocus) focus = { r: rowKinds.indexOf("shelf") !== -1 ? rowKinds.indexOf("shelf") : 0, c: 0 };
     clampFocus(); applyFocus(true);
+    if(typeof videoRoom==='object'&&videoRoom&&videoRoom.stock&&!onSample){
+      var posters=aisleList('new').slice(0,16);
+      videoRoom.stock(posters.map(function(it){return {name:it.name,year:it.year,url:it.poster||''}}))
+    }
   }
   function clampFocus() {
     focus.r = Math.max(0, Math.min(focus.r, rows.length - 1));
@@ -343,7 +347,7 @@
     var row = rows[focus.r]; if (!row) return;
     var el = row[focus.c]; if (!el) return;
     el.classList.add("focused");
-    if (!modal && !isTV()) { try { el.focus({ preventScroll: true }); } catch (e) { el.focus(); } }
+    if (!atDoor && !modal && !isTV()) { try { el.focus({ preventScroll: true }); } catch (e) { el.focus(); } }
     var parent = el.parentNode;
     // read everything first, then write, so the TV only lays the page out once per press
     var r = isTV() ? null : el.getBoundingClientRect();
@@ -360,7 +364,7 @@
     }
     showTag(el);
     // phones scroll the page; the TV layout fits on one screen
-    if (r && (r.top < 0 || r.bottom > window.innerHeight)) window.scrollTo(0, window.pageYOffset + r.top - window.innerHeight * 0.35);
+    if (!atDoor && r && (r.top < 0 || r.bottom > window.innerHeight)) window.scrollTo(0, window.pageYOffset + r.top - window.innerHeight * 0.35);
     if (!quiet) { var nowT = Date.now(); moveStreak = nowT - moveClock < 320 ? moveStreak + 1 : 1; moveClock = nowT; sfx(moveStreak > 4 ? "tickfast" : "tick"); }
   }
 

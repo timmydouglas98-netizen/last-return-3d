@@ -69,13 +69,13 @@ function roomView(root,scene,place,spots,start,choose,back,tick,opts){
  function clearZoom(){startZoom=0;holdZoom=false;clearTimeout(holdTimer);holdTimer=null;root.classList.remove('lr-close')}
  function openSpot(i){
   if(busy)return;
-  if(!live||opts.calm&&opts.calm()||spots[i].exit){choose(i);return}
+  if(!live||opts.calm&&opts.calm()||spots[i].exit&&i!==2){choose(i);return}
   busy=true;holdZoom=false;clearTimeout(holdTimer);holdTimer=null;startZoom=performance.now();root.classList.add('lr-close');poke();
   setTimeout(function(){
    busy=false;startZoom=0;holdZoom=true;
    holdTimer=setTimeout(function(){clearZoom();poke()},900);
    choose(i);
-  },350)
+  },265)
  }
  function fitRoom(){
   var vv=window.visualViewport;
@@ -92,6 +92,8 @@ function roomView(root,scene,place,spots,start,choose,back,tick,opts){
  function paint(){
   buttons.forEach(function(b,i){b.classList.toggle('on',i===current);b.setAttribute('aria-pressed',String(i===current))});
   var a=spots[current];
+  root.classList.toggle('lr-detail',!!(a.detail||typeof a.sub==='function'));
+  if(controls&&controls.children&&controls.children[1].lastChild&&typeof UI==='object')controls.children[1].innerHTML=UI.hint('OK',scene?'Choose':current===2?'Call':'Enter');
   if(Date.now()>msgUntil){get('.lr-label').textContent=label(a.title);get('.lr-sub').textContent=label(a.sub)||''}
   get('.lr-place b').textContent=label(place);
   wake();poke();
@@ -287,7 +289,7 @@ function roomView(root,scene,place,spots,start,choose,back,tick,opts){
   if(calm&&!live){calmAgain();return}
   if(live){
    var z=holdZoom?1:(startZoom?Math.min(1,(ms-startZoom)/350):0);
-   live(calm?2:t,current,spots,light,z*z*(3-2*z));
+   live(calm?2:t,current,spots,light,z>0?1:0);
    if(calm){calmAgain();return}
   }
   if(!scene){
@@ -307,18 +309,15 @@ function roomView(root,scene,place,spots,start,choose,back,tick,opts){
    weather(t);
   }else if(scene===1){
    if(!live)light(601,95,83,63,'60,100,255',.17+Math.sin(t*7)*.045+Math.sin(t*13)*.03);
-   for(var i=0;i<60;i++){var s=particles[i];g.fillStyle='rgba(255,237,186,.26)';g.fillRect(s[0]+Math.sin(t*.45+s[3])*14,(s[1]+t*3*s[2])%450,.85,.85)}
-  }else{
-   if(!live){light(490,206,114,112,'255,87,37',.08+.04*Math.sin(t*2));light(576,192,40,33,'113,96,255',.16+.09*Math.sin(4*t))}
-   for(i=0;i<90;i++){s=particles[i];var x=(s[0]+t*(9+5*s[2]))%800,y=s[1]+Math.sin(t*.23+s[3])*18;
-    if(y<80||y>393)continue;g.fillStyle='rgba(255,220,183,'+(.09+.15*Math.sin(t+s[3]))+')';g.beginPath();g.ellipse(x,y,1.8+2*s[2],1.1,y>260?0:-.42,0,7);g.fill()}
+  }else if(!live){
+   light(490,206,114,112,'255,87,37',.1+.025*Math.sin(t*2));
   }
   if(active&&!root.hidden&&!document.hidden)rafId=requestAnimationFrame(draw)||0;
  }
  if(document.addEventListener)document.addEventListener('visibilitychange',function(){if(document.hidden)stopDraw();else poke()});
  poke();
 
- return {key:key,paint:paint,select:focus,refresh:readWorld,
-  message:function(t,ms,sub){get('.lr-label').textContent=t;get('.lr-sub').textContent=sub||'';msgUntil=Date.now()+(ms||3000);wake();setTimeout(function(){if(Date.now()>=msgUntil)paint()},(ms||3000)+50)},
+ return {stock:function(urls){if(live&&live.stock)live.stock(urls,poke)},key:key,paint:paint,select:focus,refresh:readWorld,
+  message:function(t,ms,sub){root.classList.add('lr-detail');get('.lr-label').textContent=t;get('.lr-sub').textContent=sub||'';msgUntil=Date.now()+(ms||3000);wake();setTimeout(function(){if(Date.now()>=msgUntil)paint()},(ms||3000)+50)},
   active:function(v){active=v;if(v){clearZoom();paint();poke()}else stopDraw()}}
 }

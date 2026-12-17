@@ -47,6 +47,10 @@ function lobby(instant){
 function roomAction(i){
  if(modal||P||osk||trailerView)return;
  audioReady();sfx('press');
+ if(i===9){
+  var held=aisleList('hold').length?'hold':aisleList('lib').length?'lib':null;
+  if(held)enterAisle(held);else toast('Put a tape on hold and we’ll keep it here.',3200)
+ }
  if(i===0)enterAisle();
  if(i===1)enterAisle('new');
  if(i===2)enterAisle('cw');
@@ -58,15 +62,16 @@ function roomAction(i){
  if(i===7)FSN.go('street')
 }
 var videoRoom=roomView(foyer,1,function(){return prefs.storeName||'Friday Night Video'},[
- {at:[350,573],flat:[377,584],title:'Browse the shelves',sub:function(){return items.length+' titles in stock  ·  Choose an aisle or pick up a tape'},pin:'Shelves'},
+ {at:[350,573],flat:[377,584],title:'Browse the shelves',sub:'',pin:'Shelves'},
  {at:[860,410],flat:[930,451],title:'New releases',sub:'See what just came in',pin:'New releases'},
  {at:[1380,312],flat:[1442,290],title:'Continue watching',sub:function(){var a=aisleList('cw');return a.length?'Next tape  ·  '+a[0].name:'Your unfinished tapes turn up here'},pin:'Continue'},
  {at:[1760,529],flat:[1493,561],title:'Find a title',sub:'Search the catalogue and your add-ons',pin:'Search'},
  {at:[1630,687],flat:[1636,733],title:'Front desk',sub:'Stremio sign-in, add-ons and settings',pin:'Front desk'},
- {at:[1400,510],flat:[1246,682],title:'Ask the clerk',sub:function(){if(WORLD.odd('away'))return 'Nobody at the counter. A radio\u2019s playing in the back.';return activeClerk()==='day'?"Dave's on the desk · A recommendation for tonight":"Gus is on the late shift · A recommendation for tonight"},pin:'The clerk'},
+ {at:[1400,510],flat:[1246,682],title:'Ask the clerk',sub:function(){if(WORLD.district().cat)return 'Pepper is asleep by the heater.';if(WORLD.odd('away'))return 'Nobody at the counter. A radio\u2019s playing in the back.';return activeClerk()==='day'?"Dave's on the desk · A recommendation for tonight":"Gus is on the late shift · A recommendation for tonight"},pin:'The clerk'},
  {at:[655,667],flat:[768,809],title:'Rewind Night',sub:function(){return rewindY?'Set to '+rewindY+'  ·  Choose another year':'Pick a year and restock the shop'},pin:'Rewind Night'},
  {at:[164,804],flat:[154,853],title:'Back outside',sub:'The Strip, and the karaoke bar next door',pin:'Door',exit:true},
- {at:[1375,762],flat:[1108,841],title:'Return slot',sub:function(){return WORLD.odd('tape')?'There’s a tape in the slot you don’t remember renting':'Look through the tapes you’ve watched'},pin:'Returns'}
+ {at:[1375,762],flat:[1108,841],title:'Return slot',sub:function(){return WORLD.odd('tape')?'There’s a tape in the slot you don’t remember renting':'Look through the tapes you’ve watched'},pin:'Returns'},
+ {at:[1252,548],flat:[1028,602],title:'Reservations',sub:function(){var count=aisleList('hold').length;return count?count+' on hold':aisleList('lib').length?'Your library':'No tapes waiting'},pin:'Holds'}
 ],0,roomAction,function(){FSN.go('street')},function(){sfx('tick')},{area:'The Strip',calm:isCalm,covered:function(){return !!(modal||osk||P||demoOn||trailerView)}});
 // the strip's tape, heard through the wall; it stops for a film or a trailer
 function storeMusic(){SCORE.set({scene:1,level:prefs.sound?(prefs.quiet?'quiet':'on'):'off',wet:/rain|storm|drizzle/.test(WORLD.weather()),hush:!!(P||trailerView)})}

@@ -201,7 +201,7 @@
     function markDay() { lset("lr-day", townDay()); }
     var COURIER = {
       all: ["St. Brigid’s bake sale, Saturday from ten. The lemon squares go first.",
-        "Lost: grey cat, answers to Pepper. Last seen near the boat ramp.",
+        "Library book return is jammed. No fines until Walter finds his screwdriver.",
         "Town council meets Thursday. On the agenda: the streetlight on Lake Road, again.",
         "Pell Lake Lanes: league night has moved to Wednesdays.",
         "Found: a set of keys on a red tag. Ask at the front desk of the Lakeview Motel.",
@@ -241,7 +241,24 @@
         "Lost: a man’s wristwatch, stopped at three o’clock. Reward.",
         "The Courier regrets last week’s crossword. 14 down had no answer."]
     };
+    function district(d) {
+      d = d || new Date();
+      var n = Date.UTC(d.getFullYear(),d.getMonth(),d.getDate()-(d.getHours()<5?1:0))/86400000;
+      var phase = ((n-20804)%28+28)%28;
+      var reports = {
+        0:"Lake Road lights out again. Council has pencilled in a visit for tomorrow.",
+        1:"Leave the two spaces by the video shop clear. The line crew is due at noon.",
+        2:"Lake Road has a new lamp. Anyone missing a ladder should call the depot.",
+        3:"The lamp works. The last traffic cone is still waiting for a lift home.",
+        12:"Missing grey cat, Pepper. Last seen following the bread van down Lake Road.",
+        13:"Pepper has taken the afternoon shift at Friday Night Video. Please let her sleep.",
+        14:"Pepper is home. Her owner sends thanks and a tin of biscuits to the video shop."
+      };
+      return {phase:phase,notice:reports[phase]||"",cones:phase===1?2:phase===2||phase===3?1:0,
+        lamp:phase!==0&&phase!==1,cat:phase===13,tin:phase===14};
+    }
     function notice(d) {
+      var news=district(d).notice;if(news)return news;
       d = d || new Date();
       var day = townDay(d), mo = d.getMonth(), r = hash(day, 211);
       var kind = oddKind(dayKey(new Date(d.getTime() - 6 * 3600 * 1000)));
@@ -267,6 +284,6 @@
       for (var i = 0; i < WALKS.length; i++) { var f = (s - WALKS[i] * 60) / WALK_S; if (f >= 0 && f < 1) return f; }
       return -1;
     }
-    return { log: log, tonight: tonight, lastNight: lastNight, newDay: newDay, markDay: markDay, notice: notice, forecast: forecast, walker: walker, sound: sound, cycleSound: cycleSound, soundWords: SOUND_WORDS, town: TOWN, kinds: KINDS, words: WORDS, mode: mode, modeAt: modeAt, sun: sun, weather: weather, townWeather: townWeather,
+    return { district:district, log: log, tonight: tonight, lastNight: lastNight, newDay: newDay, markDay: markDay, notice: notice, forecast: forecast, walker: walker, sound: sound, cycleSound: cycleSound, soundWords: SOUND_WORDS, town: TOWN, kinds: KINDS, words: WORDS, mode: mode, modeAt: modeAt, sun: sun, weather: weather, townWeather: townWeather,
       look: look, stamp: stamp, odd: odd, refresh: refresh, watch: watch, codeKind: codeKind };
   })();

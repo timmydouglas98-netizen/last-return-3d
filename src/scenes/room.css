@@ -70,3 +70,18 @@ html.calm .lr-pin.on:before, html.calm .lr-label:before { animation: none; }
 html.calm .lr-place, html.calm .lr-box { transition: none; transform: none; }
 html.calm .lr-arrive .lr-place, html.calm .lr-arrive .lr-box { opacity: 1; transform: none; transition: none; }
 .lr-covered .lr-box, .lr-covered .lr-pin, .lr-covered .lr-place { opacity: 0; transition: opacity .15s; }
+
+/* The window carries the one caption. Physical signage stays unobstructed. */
+.lr-room .lr-place,.lr-room .lr-pin span,.lr-room .lr-label:before,.lr-room .lr-pin.on i{display:none}
+.lr-room .lr-clock{display:flex;align-items:center;padding:7px 18px;top:50px}
+.lr-room .lr-clock .t{font-size:32px;margin-left:20px}
+.lr-room .lr-clock .w{display:none}
+.lr-room .lr-box{min-height:0;bottom:54px;padding:14px 24px 15px}
+.lr-room .lr-label{font-size:40px;padding-right:680px}
+.lr-room .lr-controls{top:15px;right:22px}
+.lr-room:not(.lr-detail) .lr-sub,.lr-room .lr-sub:empty{display:none}
+.lr-room .lr-sub{min-height:0;margin:4px 0 0;font-size:28px}
+.lr-room .lr-pin.on:before{top:26px;animation:none;color:#ffcf85;text-shadow:2px 3px #181514;font-size:40px}
+.lr-room .lr-pin:not(.on) i{opacity:.54;width:10px;height:10px}
+.lr-room .lr-door.on:before{top:150px;bottom:auto}
+.lr-room .lr-box,.lr-room .lr-clock{background:rgba(14,24,29,.9);border:2px solid #c7baa2;box-shadow:0 0 0 2px #181617}

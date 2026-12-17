@@ -318,3 +318,5 @@ html.calm #lyBreak { animation: none !important; }
 .hint { font-family: var(--lr-ui); font-weight: 400; font-size: 32px; color: var(--lr-dim); text-shadow: 2px 2px 0 var(--lr-ink); }
 .hint b { border-color: var(--lr-ink); }
 .card.slip .k, .card.receipt .k { color: #a8323e; text-shadow: none; }
+#binder{background:linear-gradient(90deg,#50222c,#863844 45%,#48212a 50%,#803444 55%,#5b2530);box-shadow:0 12px 0 #301924,0 22px 42px #100b0b}
+#scBook{background:repeating-linear-gradient(92deg,#473024,#5e3b29 98px,#42271b 100px,#372016 104px)}

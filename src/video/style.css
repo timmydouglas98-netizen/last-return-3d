@@ -1742,3 +1742,19 @@ body.night .logo { box-shadow: 0 0 0 2px rgba(241,228,194,.25), 0 0 34px rgba(24
   .hint span, .store .floor .hint span { margin-bottom: 0; }
   .fixture { overflow: hidden; }
 }
+/* Search terminal, returns ledger and the lip of the tape rack */
+.panel.terminal{background:#122622;color:#c2e3bd;border:10px solid #c4b99e;box-shadow:0 0 0 5px #493e31,inset 0 0 50px #071912}
+.panel.terminal:before,.panel.ledger:before{display:none}
+.panel.terminal .clerk-head,.panel.terminal .clerk-head p,.panel.terminal .note,.panel.terminal .field{background:#122622;color:#c2e3bd}
+.panel.terminal .clerk-face{display:none}
+.panel.terminal .field{border:2px solid #98c39b}
+.panel.ledger{background:repeating-linear-gradient(#ebe1ca,#ebe1ca 37px,#cbc1b1 38px);color:#45392d;border:8px solid #634337}
+.panel.ledger .clerk-head,.panel.ledger .clerk-head p{background:transparent;color:#45392d}
+.panel.ledger .clerk-face{display:none}
+.store .shelf-wrap:after{background:linear-gradient(#94714f 0%,#86664b 21%,#553925 22%,#37261e 100%);border-top:1px solid #e3c69b}
+.store .tape.focused .cover{box-shadow:0 0 0 3px #f1bf73,5px 14px 12px rgba(0,0,0,.75)}
+
+/* Keep the hidden aisle measurable for catalogue updates, but outside the
+   focus order and invisible in the margins of non-widescreen displays. */
+#foyer{position:fixed;box-shadow:0 0 0 300vmax #080909}
+#foyer:not([hidden]) + .store{visibility:hidden;pointer-events:none}

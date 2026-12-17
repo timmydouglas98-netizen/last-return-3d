@@ -39,6 +39,25 @@ if(id!=='white'&&id!=='tree'){let a=C.getImageData(0,0,256,256);for(let k=0;k<a.
 function materials(){
  ['white','brick','road','roof','wood','carpet','ceiling','tree','sky','concrete'].forEach((m,i)=>material(m,i,['#fff','#392628','#545461','#348685','#714432','#645067','#ccc6b6','#222','#111','#a29989'][i]));
  signs()
+ // Four painted face maps and local print. The unused second row of the atlas
+ // shares the same sampler as shelf sleeves and architecture.
+ for(let i=0;i<5;i++)tile('face'+i,512+i*96,256,96,96,()=>{
+   let skin=['#d89a70','#ba805f','#d89a72','#8f5846','#e8b98a'][i]
+   rect(0,0,96,96,skin);rect(0,0,12,96,'#49282333');rect(83,0,13,96,'#48282022')
+   rect(0,0,96,10,'#351e21');rect(0,9,22,14,'#452b25')
+   for(let x of [25,64]){
+    rect(x-5,31,18,3,'#704130');rect(x,40,7,8,'#352127');rect(x,40,2,2,'#ffe8cb')
+    rect(x-6,55,17,5,'#ad514444')
+    if(i===0){C.strokeStyle='#463930';C.lineWidth=3;C.strokeRect(x-10,35,27,20)}
+   }
+   if(i===0){rect(42,41,12,3,'#463930');rect(32,65,31,6,'#716150')}
+   rect(48,48,5,12,'#73362644');rect(39,73,18,3,'#73392c')
+   rect(56,70,4,4,'#73392c')
+ })
+ ;['LAKEVIEW','KPLK 1340','COURIER','MOTEL','PIE  $2','VIDEO  CLUB'].forEach((name,i)=>tile('print'+i,1024+i%3*320,256+Math.floor(i/3)*100,320,96,()=>{
+  rect(0,0,320,96,i===2?'#d4c6a9':'#3f3030')
+  C.fillStyle=i===2?'#312824':'#ffde99';C.font='bold 52px Georgia';C.textAlign='center';C.fillText(name,160,66,300)
+ }))
 }
 // Big painted and neon signs use the serif; small shelf and window cards use the pixel face, which stays legible tiny.
 function prefsName(k,def){try{let p=JSON.parse(localStorage.getItem(k)||'{}'),n=p&&(p.storeName||p.barName);return typeof n==='string'&&n.trim()?n.trim().slice(0,28):def}catch(e){return def}}
@@ -101,12 +120,35 @@ function shelf(x,z,id){
  box(x,y-.184,z+.32,3.03,.045,.32,[.115,.21,.39]);face(x,y-.18,z+.484,3,.016,'white',[.83,.57,.14]);
  for(let j=0;j<12;j++){
  let xx=x+(j-5.5)*.243,k=id>=4&&id<=6?(j+row*7+id*5)%16:(j+row*12+id*3)%16;
- box(xx,y,z+.286,.225,.337,.09,iron);face(xx,y,z+.334,.213,.324,'m'+k,mul(white,.98-row*.075));
+ box(xx,y,z+.286,.225,.337,.09,iron);face(xx,y,z+.334,.213,.324,scene===1&&id===5?'release'+((row*12+j)%16):'m'+k,mul(white,.98-row*.075));
  }}
 }
+const district=typeof WORLD==='object'&&WORLD.district?WORLD.district():{lamp:true}
 function street(){
+ // The old motel beyond the access lane, the store noticeboard and a fabric awning.
+ box(1.96,4.2,-8,.16,8.4,.14,wood)
+ box(1.96,7.55,-8,3.25,1.68,.33,wine)
+ face(1.96,7.91,-7.82,3.13,.69,'print0',E(warm));face(1.96,7.17,-7.82,3.14,.72,'print3',E(peach))
+ box(-8.9,.43,.63,1.51,.86,.72,navy)
+ face(-8.9,.64,1.01,1.37,.34,'print2')
+ box(-8.9,.26,1.01,1.2,.21,.03,iron)
+ for(let j=0;j<13;j++){
+  let c=j%2?wine:[.72,.58,.38]
+  quad([2.92+j*.613,2.87,.02],[.614,0,0],[0,-.35,.83],'white',c)
+  face(3.227+j*.613,2.455,.86,.614,.15,'white',c)
+ }
+ for(let x of [4,10]){
+  for(let i=0;i<3;i++)box(x-.45+i*.45,4.69,.25,.19,.36+.08*i,.22,wood)
+  box(x,4.38,.29,1.74,.11,.48,wood)
+ }
+ for(let i=0;i<(district.cones||0);i++){
+  let x=-3.1+i*2.6
+  box(x,-.06,3.2,.5,.08,.5,iron)
+  for(let j=0;j<6;j++)box(x,j*.11,3.2,.38-.05*j,.11,.38-.05*j,j===3?warm:[1,.27,.07])
+ }
+
  for(let x of racks)for(let z of [-2.5,-7.6,-10.4])lit(x,2.94,z,4.7,[1.02,1.02,1]);
- lit(-5,1.6,.22,4,[.92,.85,.57]);lit(-9,1,.3,3,[.64,.61,.37]);lit(-2,1,.3,3,[.54,.61,.82]);lit(7,2.7,.42,4.5,[1.55,.47,.12],.74);lit(10.8,5.8,3,8,[1.4,.81,.27],1.45);lit(3.4,2.3,.4,3,amber,.57);lit(-10.9,3,1,4,amber,.63);
+ lit(-5,1.6,.22,4,[.92,.85,.57]);lit(-9,1,.3,3,[.64,.61,.37]);lit(-2,1,.3,3,[.54,.61,.82]);lit(7,2.7,.42,4.5,[1.55,.47,.12],.74);if(district.lamp)lit(10.8,5.8,3,8,[1.4,.81,.27],1.45);lit(3.4,2.3,.4,3,amber,.57);lit(-10.9,3,1,4,amber,.63);
  for(let x of [-10,-7,-4,-1])lit(x,3.5,.46,2.8,[.25,.36,.8],.85);
  floor(0,-.12,9,65,50,'road',white,.53,19,16);floor(0,0,.85,28,1.84,'concrete',white,.48,14,1);face(0,-.06,1.77,28,.12,'concrete',white,1,15,1);
  for(let i=-4;i<=4;i++)floor(i*3,-.091,4.26,.088,4.5,'white',[.56,.52,.43],.85);
@@ -124,7 +166,7 @@ function street(){
  face(-15,13.5,-37.8,.18,11,'white',[.06,.07,.11]);
  for(let i=0;i<88;i++){let x=rand()*58-29,z=i<46?-14-rand()*5:i<64?20+rand()*5:rand()*34-14;if(i>=64)x=(i%2?1:-1)*(15+rand()*8);let h=5+rand()*9;face(x,h/2-.4,z,h*.61,h,'tree');side(x,h/2-.4,z,h*.61,h,'tree')}
  for(let x of [-14,2,16]){box(x,4,-3,.22,8,.22,iron,'wood');box(x,7.7,-3,2.5,.14,.18,iron);for(let h of [7.6,7.9,7.1])for(let i=0;i<12;i++){let y=j=>h-.8*Math.sin(Math.PI*j/12);quad([x+i*16/12,y(i),-3],[16/12,y(i+1)-y(i),0],[0,-.032,0],'white',[.04,.04,.05])}}
- box(11.7,2.96,3,.15,6,.15,iron);box(11.22,6,3,1.12,.1,.14,iron);box(10.8,5.88,3,.6,.16,.41,E(warm));
+ box(11.7,2.96,3,.15,6,.15,iron);box(11.22,6,3,1.12,.1,.14,iron);box(10.8,5.88,3,.6,.16,.41,district.lamp?E(warm):iron);
  // Open storefront and brick bar
  for(let x of [-11.5,1.5])side(x,1.7,-6,12,3.4,'brick',white,.7,5,2);
  for(let x of [-8.675,-1.325]){
@@ -213,6 +255,22 @@ function lamp(x,y,z){
  glow(x,y-.15,z,1.45)
 }
 function interior(){
+ // A neighbourhood noticeboard, transistor radio and the heater under the posters.
+ let rx=scene===1?3.8:-4.18
+ box(rx,1.43,-2.23,.62,.37,.33,iron)
+ face(rx,1.47,-2.055,.55,.16,'print1',E(warm))
+ for(let j=0;j<4;j++)face(rx,1.36-j*.025,-2.05,.53,.012,'white',wood)
+ box(rx-.27,1.84,-2.25,.013,.55,.013,iron)
+ if(scene===1){
+  box(-2.6,.25,-2.14,1,.49,.28,[.71,.63,.5])
+  for(let j=0;j<11;j++)box(-3+j*.08,.26,-1.99,.026,.34,.015,wood)
+  face(-2.64,1.8,-2.8,.66,.18,'print5')
+  if(district.tin)box(2.58,1.33,-2,.36,.18,.36,wine)
+ }else{
+  face(-5.36,.69,-1.6,.86,.27,'print4')
+  for(let j=0;j<7;j++)box(4.98+Math.sin(j)*.31,2.45+j*.095,-3.85,.11,.037,.012,peach)
+ }
+
  for(let x of [-5,-2,1,4])for(let z of [-2,-6])lit(x,3,z,4.3,scene===1?[.73,.6,.49]:[.82,.38,.24])
  floor(0,0,-2,14,12,'carpet',scene===1?white:[1,.64,.65],.65,8,8)
  floor(0,4.5,-2,14,12,'ceiling',scene===1?white:[.52,.31,.37],.8,8,7)
@@ -233,7 +291,7 @@ function interior(){
   }
   box(-1.18,.88,.213,2.09,.26,.08,honey)
   face(-1.18,.88,.255,1.25,.215,'s11')
-  shelf(-3.85,-3.05,4);shelf(-.52,-4.42,5)
+  shelf(-3.85,-3.05,4);shelf(-.52,-4.42,5);face(-.52,1.81,-4.18,1.78,.25,'s3')
   for(let x of [-4.8,-3.9,-3]){box(x,2.54,-3,.04,1,.03,wood);face(x,2.64,-2.94,.73,1.04,'m'+(8+Math.round(x*1.1)))}
   box(3.42,2.91,-5,1.64,1.26,.92,iron);box(3.42,2.91,-4.53,1.5,1.12,.05,navy)
   for(let x of [3.04,3.8])box(x,3.96,-5,.05,1.08,.05,iron)
@@ -280,22 +338,48 @@ function interior(){
  }
 }
 function bottle(x,y,z,i){let c=[mint,peach,honey][i];box(x,y+.16,z,.16,.32,.15,c);box(x,y+.39,z,.067,.17,.067,c);face(x,y+.17,z+.078,.14,.14,'white',warm)}
-function person(x,y,z,t,c,hair){
- let nod=.024*Math.sin(t*2.37),look=.041*Math.sin(t*.84)-x*.016
- ball(x,y+1.21,z,.326,.477,.212,c)
- for(let i of [-1,1]){
-  ball(x+.316*i,y+1.29,z,.11,.238,.12,c,6)
-  ball(x+.32*i,y+1.16+nod,z+.197,.085,.086,.268,peach,6)
+// Cut cloth between shoulder, elbow and hand. The forearms actually reach the counter.
+function limb(a,b,r,c){
+ let dx=b[0]-a[0],dy=b[1]-a[1],dz=b[2]-a[2],d=Math.hypot(dx,dy,dz)||1
+ let h=Math.hypot(dy,dz)||1
+ let u=[0,dz/h,-dy/h],v=[-h/d,dx*dy/(d*h),dx*dz/(d*h)]
+ function ring(i){return u.map((n,k)=>r*(n*Math.cos(i)+v[k]*Math.sin(i)))}
+ for(let i=0;i<6;i++){
+  let p=ring(i*Math.PI/3),q=ring((i+1)*Math.PI/3)
+  quad(a.map((n,k)=>n+p[k]),q.map((n,k)=>n-p[k]),[dx,dy,dz],'white',mul(c,.78+.23*Math.cos(i)))
  }
- ball(x,y+1.72+nod,z,.253,.291,.244,peach)
- ball(x,y+1.893+nod,z-.025,.279,.191,.273,hair)
- ball(x-.192,y+1.794+nod,z+.106,.085,.144,.132,hair,6)
- for(let i of [-1,1]){
-  let dx=.086*i+look
-  box(x+dx,y+1.731+nod,z+.26-dx*dx*1.95,.029,t%4.8<.19?.009:.054,.026,iron)
+}
+function person(x,y,z,t,c,hair,id){
+ let phase=(t+id*3)%17,act=Math.pow(Math.max(0,Math.sin(phase*.37)),2)
+ let gus=id===0,rhonda=id===2,old=gus||id===4
+ let skin=[[.84,.6,.44],[.73,.5,.37],[.84,.6,.45],[.56,.35,.27],[.91,.72,.54]][id]
+ let lean=old?.085:.02,head=y+(id===1?1.88:old?1.73:1.78)-act*.045
+ let hx=x+Math.sin(t*.66+id)*.023,hz=z+lean+.054*act
+ let shirt=gus?[.21,.37,.28]:id===1?[.33,.44,.65]:c
+ let locks=gus?[.38,.33,.26]:hair
+ box(x,y+1.24,z,.51,.63,.33,shirt)
+ box(x,y+1.5,z,.57,.13,.33,shirt)
+ box(x,y+1.56,z+.04,.168,.23,.16,skin)
+ for(let sign of [-1,1]){
+  quad([x,y+1.4,z+.176],[sign*.13,.15,0],[0,-.06,.01],'white',rhonda?warm:mul(shirt,1.48))
+  let sx=x+sign*.279,ex=x+sign*.34,handX=x+sign*.21+(rhonda?.15*Math.sin(t*2)*act:0)
+  let hy=y+1.17+(gus?.14*act:0),reach=z+(rhonda?.61:.48)
+  limb([sx,y+1.51,z],[ex,y+1.15,z+.11],.098,rhonda?warm:shirt)
+  limb([ex,y+1.15,z+.11],[handX,hy,reach],.071,skin)
+  ball(handX,hy,reach,.075,.062,.083,skin,6)
+  if(rhonda&&sign===1)box(handX,1.26,reach,.31,.028,.17,warm)
  }
- for(let i of [-1,1])box(x+look+i*.029,y+1.643+nod,z+.247,.036,.015,.019,wine)
- box(x+look,y+1.632+nod,z+.247,.038,.015,.019,wine)
+ if(id<3)face(x+.113,y+1.409,z+.18,.136,.061,'white',warm)
+ ball(hx,head,hz,.212,.258,.199,skin)
+ box(hx,head,hz+.083,.325,.344,.173,skin)
+ face(hx,head,hz+.174,.327,.345,'face'+id)
+ ball(hx,head+.18,hz-.021,.223,.123,.215,locks)
+ if(rhonda){ball(hx-.153,head+.21,hz-.12,.135,.14,.15,hair);box(hx-.191,head,hz,.077,.3,.18,hair)}
+ if(gus){
+  let py=y+1.17+.14*act
+  quad([x-.21,py+.12,z+.48],[.42,0,0],[0,-.25,.094],'white',warm)
+  face(x,py+.063,z+.523,.38,.093,'print2')
+ }else if(id===1)box(x,y+1.19,z+.46,.39,.085,.22,iron)
 }
 // Mr. Hale and Biscuit, walking the Strip: a parka, a red hat, a golden dog that is friendly, just loud.
 // Flat limbs facing the camera, boxes for the rest: the PS1 way of drawing someone across the road.
@@ -369,7 +453,13 @@ function animate(t){
   }
  }else if(scene===1){
   // the clerk, unless tonight is the night they've stepped out
-  if(!(typeof WORLD==='object'&&WORLD&&WORLD.odd&&WORLD.odd('away')))person(3.04+.09*Math.sin(t),.13,-3.37,t,mint,wood)
+  if(!(typeof WORLD==='object'&&WORLD&&WORLD.odd&&WORLD.odd('away')))person(3.04,.13,-3.19,t,mint,wood,typeof activeClerk==='function'&&activeClerk()==='day'?1:0)
+  if(district.cat){
+   let grey=[.51,.49,.46]
+   ball(-2.6,.16,-1.63,.343,.156+.009*Math.sin(t*3),.22,grey)
+   ball(-2.36,.219,-1.51,.135,.124,.13,grey)
+   for(let i of [-1,1]){box(-2.36+i*.071,.332,-1.51,.049,.099,.058,grey);box(-2.36+i*.053,.218,-1.389,.035,.01,.013,iron)}
+  }
   // odd('tape'): a lone matte-black unlabelled VHS cassette sitting on the return counter
   if(typeof WORLD==='object'&&WORLD&&WORLD.odd&&WORLD.odd('tape')){
    box(2.21,1.28,-1.78,.48,.068,.28,iron);
@@ -384,8 +474,8 @@ function animate(t){
   }
   ball(-1.77,3.71,-1.45,.19,.12,.19,honey)
  }else{
-  person(-3.55+.15*Math.sin(.9*t),.1,-3.32,t,wine,iron)
-  person(2.88,-.37,-1.4,t+1,mint,wood);person(3.92,-.33,-1.39,t+2,honey,iron)
+  person(-3.55,.1,-3.13,t,wine,iron,2)
+  person(2.88,-.37,-1.4,t+1,mint,wood,3);person(3.92,-.33,-1.39,t+2,honey,iron,4)
   ball(.06,3.38,-2.11,.35,.35,.35,[.7,.69,.76])
   for(let j=0;j<44;j++){
    let a=j*.56+t*.79,b=Math.floor(j/11)*.45-.72
@@ -400,6 +490,9 @@ function animate(t){
 }
 materials()
 if(scene!==2)for(let i=0;i<16;i++)cover(i,null)
+if(scene===1)for(let i=0;i<16;i++)tile('release'+i,512+i%8*60,352+Math.floor(i/8)*80,60,80,()=>{
+ rect(0,0,60,80,['#26313e','#71362a','#435449'][i%3]);rect(3,42,54,15,'#ebcb81')
+})
 const tex=gl.createTexture()
 gl.bindTexture(gl.TEXTURE_2D,tex)
 // nearest-neighbour, no mipmaps: the PS1 way (textures swim a little at a distance, and that's the look)
@@ -472,12 +565,20 @@ function mood(mode,wx){
  let st=L.sky.map(h=>{let c=mixc(hex(h),fog,grey*.75);return 'rgb('+c.map(v=>Math.round(v*255)).join(',')+')'})
  skyTile(st);uploadRect(0,256,256,256)
 }
+// Each cut is an eye point and a physical target in the same coordinate system as the furniture.
+const cuts=[
+ [[-2.3,1.62,6,-5,1.8,0],[4.65,1.55,5.25,7,1.94,0],[11.62,1.63,3.55,12.95,1.72,1]],
+ [[-2.5,1.42,-.65,-3.9,1.17,-3],[-1.22,1.52,-1.72,-.52,1.16,-4.11],[2,1.65,-1.15,3.4,2.91,-4.5],[3.57,1.69,-.55,4.5,1.54,-2],[2.2,1.77,.23,3.6,1.34,-2.3],[2.58,1.66,-1.14,3.06,1.75,-3.37],[-.5,1.85,1.2,-1.2,.96,-.24],null,[2.71,.83,-.12,2.2,.51,-1.54],[1.93,1.69,-.9,1.7,1.39,-1.96]],
+ [[-1.95,2.32,-.95,-2.3,1.28,-1.9],[.78,1.23,-1.8,2,1.67,-5.3],[3.61,1.71,-.93,4.99,2.72,-4],[-3.86,1.83,-.64,-4.7,1.34,-1.9],[2.11,1.33,.84,2.72,.9,-.21],[1.76,1.38,.9,3.26,1.16,-1.34],null]
+]
 const frame=function(t,choice,pins,light,zoom){
  let dt=lastT===null?.065:Math.min(.1,Math.max(.008,t-lastT));lastT=t
- let aim=scene?(pins[choice].x-960)/960:Math.max(-1,Math.min(1.45,(pins[choice].x-960)/520))
- X+=(aim*(scene?.18:.52)-X)*(1-Math.exp(-3.24*dt))
- Z=(scene?4:17.3)-zoom*(scene?.89:3.5)
- A+=(aim*(scene?.009:.014)+zoom*aim*.32-A)*(1-Math.exp(-9.77*dt))
+ let shot=zoom&&cuts[scene][choice]
+ if(shot){
+  X=shot[0];Y=shot[1];Z=shot[2]
+  let dx=shot[3]-X,dz=Z-shot[5]
+  A=Math.atan2(dx,dz);P=Math.atan2(shot[4]-Y,Math.hypot(dx,dz))
+ }else{X=0;Y=scene?2.05:2.15;Z=scene?4:17.3;A=0;P=scene?-.092:.054}
  let sa=Math.sin(A),ca=Math.cos(A),sp=Math.sin(P),cp=Math.cos(P)
  gl.clearColor(M.fog[0],M.fog[1],M.fog[2],1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
  gl.uniform3fv(U.tint,M.tint);gl.uniform3fv(U.fogc,M.fog);gl.uniform3fv(U.fogp,M.fogp);gl.uniform2f(U.lamp,M.lamp,DITHER)
@@ -500,6 +601,40 @@ const frame=function(t,choice,pins,light,zoom){
   light(u,v,464*r*wx/d,464*r*hy/d,typeof c==='string'?c:'255,173,88',a!=null?a:(.265+.026*Math.sin(t*2+x))*M.glow)
  }
  if(cv.style.visibility!=='visible')cv.style.visibility='visible'
+}
+// The atlas stays origin-clean. Failed or non-CORS posters keep the local artwork.
+let lastStock='',generation=0
+frame.stock=function(list,wake){
+ let key=JSON.stringify(list)
+ if(scene!==1||!list.length||key===lastStock)return
+ lastStock=key
+ let gen=++generation,next=0
+ function sleeve(i,img){
+  let movie=list[i%list.length]
+  tile('release'+i,512+i%8*60,352+Math.floor(i/8)*80,60,80,()=>{
+   if(img){C.drawImage(img,0,0,60,80);return}
+   rect(0,0,60,80,['#236264','#842d35','#93552d','#29385d'][i%4])
+   rect(3,6,54,17,'#e8d4a1');rect(3,62,54,2,'#e8d4a1')
+   C.textAlign='center';C.font='bold 10px monospace';C.fillStyle='#1c1613';C.fillText('VHS '+(movie.year||''),30,18,51)
+   C.fillStyle='#fff2c9';C.font='bold 12px Georgia'
+   let words=movie.name.split(' '),mid=Math.ceil(words.length/2)
+   C.fillText(words.slice(0,mid).join(' '),30,40,55);C.fillText(words.slice(mid).join(' '),30,54,55)
+  })
+ }
+ for(let i=0;i<16;i++)sleeve(i,null)
+ uploadRect(512,352,480,160);wake()
+ function load(){
+  if(gen!==generation||next>=list.length)return
+  let i=next++,im=new Image()
+  if(!/^https:\/\//.test(list[i].url)){load();return}
+  im.crossOrigin='anonymous'
+  im.onload=function(){
+   if(gen!==generation)return
+   sleeve(i,im);uploadRect(512+i%8*60,352+Math.floor(i/8)*80,60,80);wake();load()
+  }
+  im.onerror=load;im.src=list[i].url
+ }
+ load();load()
 }
 frame.mood=mood
 return frame

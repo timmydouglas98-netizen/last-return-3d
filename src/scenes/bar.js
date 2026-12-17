@@ -13,7 +13,7 @@ function paintBar(){
 function showBar(){go('bar');paintBar();lastCall()}
 function spotAction(id){
  if(id==='book'){sfx('flip');fadeThen(showBook)}
- else if(id==='stage'){if(queue.length)startNext();else if(typeof WORLD!=='undefined'&&WORLD.odd&&WORLD.odd('song'))say("Nobody's on the board, love — though that tape's been spinning on its own since ten. Doesn't have a label on it.",HOST,6500);else say("Nobody's on the list, love. Pick something from the songbook first.")}
+ else if(id==='stage'){if(queue.length)startNext();else if(typeof WORLD!=='undefined'&&WORLD.odd&&WORLD.odd('song'))say("Nobody's on the board, love — Marv’s taking requests on KPLK until midnight.",HOST,6500);else say("Nobody's on the list, love. Pick something from the songbook first.")}
  else if(id==='board')openBoardList();
  else if(id==='bell'){sfx('bell');openDesk()}
  else if(id==='phone')openPhoneCard();

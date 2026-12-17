@@ -1,0 +1,72 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<title>Pell Lake</title>
+<style>
+html,body,iframe{background:transparent;border:0;margin:0;width:100%;height:100%;display:block;overflow:hidden}
+#service{position:absolute;top:12%;left:12%;right:12%;background:#131c26;color:#f6edd9;white-space:pre-wrap;font:2vw/1.55 monospace;border:2px solid #d3bd92;padding:3vw}
+</style>
+<body><aside id="service" hidden></aside>
+<script>
+(function(){
+'use strict';
+// Only an installed document can supply code. A switch never consults a CDN or TV cache.
+var pack=__PACKAGE__;
+var room,frame,waiting,serial=0,info=document.getElementById('service'),problem='',presses=[];
+var recovery=pack.version==='0.5.0';
+function status(){
+ return 'PELL LAKE    /    '+pack.version+'    '+pack.id+'\n'+
+ (recovery?'Recovery edition':'Installed edition')+'    '+location.protocol+'    '+room+'\n'+
+ Object.keys(pack.venues).map(function(k){return k+'   '+pack.venues[k].version+'   '+pack.venues[k].hash.slice(0,10)}).join('\n')+
+ '\n'+(problem||'One package  ·  No venue downloads')+'\n\nBACK   Close     OK   Reopen street\nYELLOW / Y   '+(recovery?'Return to current edition':'Open 0.5.0 recovery edition')
+}
+function key(e){
+ var n=e.keyCode;
+ if(info.hidden){
+  if(n!==73&&n!==457&&!(room==='street'&&n===38)){presses=[];return}
+  if(e.repeat)return;
+  presses.push(Date.now());if(presses.length>3)presses.shift();
+  if(presses.length<3||Date.now()-presses[0]>4500)return;
+  presses=[];info.hidden=false;info.textContent=status()
+ }else if(!e.repeat){
+  if(n===405||n===89)location.replace(recovery?'pell.html':'recovery.html');
+  if(n===13){info.hidden=true;setTimeout(function(){open('street')},0)}
+  if(n===27||n===10009||n===8){info.hidden=true;frame.focus()}
+ }
+ e.preventDefault();e.stopImmediatePropagation()
+}
+function open(name){
+ if(!Object.prototype.hasOwnProperty.call(pack.venues,name))return;
+ var entry=pack.venues[name],id=++serial;
+ clearTimeout(waiting);room=name;problem='';
+ if(frame)frame.remove();
+ frame=document.createElement('iframe');frame.title='Pell Lake · '+name;
+ frame.allow='autoplay; fullscreen';frame.allowFullscreen=true;
+ document.body.insertBefore(frame,info);
+ var w=frame.contentWindow,d=w.document;
+ function error(){
+  if(id!==serial)return;
+  problem='Could not open '+name+'. Try the street or recovery.';
+  info.textContent=status();info.hidden=false
+ }
+ waiting=setTimeout(error,12000);
+ try{
+  d.open();
+  try{if(!w.tizen&&window.tizen)w.tizen=window.tizen}catch(ignore){}
+  try{if(!w.webapis&&window.webapis)w.webapis=window.webapis}catch(ignore){}
+  w.PellHost={
+   go:function(next){if(id===serial)setTimeout(function(){if(id===serial)open(next)},0)},
+   ready:function(k,v){if(id!==serial)return;clearTimeout(waiting);if(k!==room||v!==entry.version)error()}
+  };
+  w.addEventListener('keydown',key,true);
+  d.write(entry.html);d.close();frame.focus();
+ }catch(e){error()}
+}
+window.addEventListener('keydown',function(e){
+ if(!info.hidden){key(e);return}
+ if(!frame)return;
+ var evt=new KeyboardEvent('keydown',{bubbles:true,cancelable:true,key:e.key,code:e.code,repeat:e.repeat});
+ Object.defineProperty(evt,'keyCode',{value:e.keyCode});
+ frame.contentDocument.dispatchEvent(evt);if(evt.defaultPrevented)e.preventDefault()
+},true);
+open(location.hash.slice(1)==='video'?'video':location.hash.slice(1)==='karaoke'?'karaoke':'street')
+})();
+</script></body></html>

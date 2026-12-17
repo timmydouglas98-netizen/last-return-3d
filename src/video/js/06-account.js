@@ -453,7 +453,7 @@
 
   // ---------- search at the counter ----------
   function searchPanel() {
-    openModal('<div class="panel" role="dialog" aria-label="Search"><div class="clerk-head"><div class="clerk-face" aria-hidden="true">?</div><p>"Do you have…?" Type a title or an actor and I\'ll check out the back.</p></div>' +
+    openModal('<div class="panel terminal" role="dialog" aria-label="Search"><div class="clerk-head"><div class="clerk-face" aria-hidden="true">?</div><p>"Do you have…?" Type a title or an actor and I\'ll check out the back.</p></div>' +
       '<input class="field" id="q" data-m="input" data-submit="dosearch" type="search" placeholder="Title or actor" autocomplete="off">' +
       '<div class="actions"><button class="btn primary" data-m="dosearch">Search</button><button class="btn" data-m="close">Never mind</button></div>' +
       '<p class="note" id="searchMsg"></p><div class="picks results" id="results"></div></div>');
@@ -682,7 +682,7 @@
       localStorage.removeItem("lr-night");
     } catch (e) {}
     toast("Resetting…", 2000);
-    setTimeout(function () { location.reload(); }, 600);
+    setTimeout(function () { if(window.PellHost)window.PellHost.go("video");else location.reload(); }, 600);
   }
   function saveNames() {
     var sn = ($("storeName").value || "").trim(), mn = ($("memberName").value || "").trim();

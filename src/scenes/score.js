@@ -1,11 +1,34 @@
 // Original score: Last Return. One tape plays under the whole strip: the street hears it open-air, the video store
 // hears it through the wall, the bar hears it on its own speakers. The beat is counted from the wall clock, so when
-// you cross the street (a page reload) the song carries on from where it was instead of starting again.
+// you cross the street (a change of room) the song carries on from where it was instead of starting again.
 // Late at night it thins out: by 1am the drums have gone home and only the pads and the tune are left.
 var SCORE=(function(){
  var ctx=null,master,room,rainBus,band,pad,filter,echo,noise,beat=0,next=0,timer=null,suspendTimer=null,synced=false,ringNodes=[];
  var S={scene:0,door:0,wet:false,level:'on',hush:false};
  var STEP=60/72/4;
+ var station=true;
+ try{station=localStorage.getItem('pell-kplk')!=='off'}catch(e){}
+ function toggle(){
+  station=!station;try{localStorage.setItem('pell-kplk',station?'on':'off')}catch(e){}
+  if(station)cue('radio');
+  return station
+ }
+ // The radio takes a minute off between sets. Sound outside it stays local.
+ function airtime(n){return station&&Math.floor(n/256)%4!==3}
+ function foley(t,n){
+  if(n%64!==0)return
+  var bar=Math.floor(n/64)
+  if(S.scene===0){
+   hiss(340,.75,t,9,.052,room,3.8,bar%2?.6:-.68)
+   if(bar%5===1&&hour()<22)for(var i=0;i<3;i++)tone(1570+i*154,t+i*.17,.21,.011,room,'sine',.025,1760+i*110,.55)
+  }else if(S.scene===1){
+   if(bar%3===0){tone(205,t,2.4,.018,room,'triangle',.42,410,-.4);hiss(1700,.9,t,2.38,.024,room,.35,-.4)}
+   else{hiss(850,2,t,.13,.068,room,.01,.45);tone(142,t+.09,.145,.042,room,'triangle',.002,90,.42)}
+  }else{
+   hiss(540,2,t,2.4,.037,room,.55,.55)
+   ;[1340,2040,1280].forEach(function(f,i){tone(f,t+i*.15,.45,.024,room,'sine',.002,f*.99,-.35)})
+  }
+ }
  function shouldRun(){return S.level!=='off'&&!S.hush&&!document.hidden}
  function stopTimer(){if(timer){clearInterval(timer);timer=null}synced=false}
  function startTimer(){clearTimeout(suspendTimer);suspendTimer=null;if(!timer)timer=setInterval(schedule,80);schedule()}
@@ -13,7 +36,7 @@ var SCORE=(function(){
   if(!ctx||ctx.state!=='running')return;
   var now=ctx.currentTime,pos=Date.now()/1000/STEP;
   beat=Math.ceil(pos);next=now+(beat-pos)*STEP+.05;synced=true;
-  if(beat%16)padChord(now+.05,chord(),.6);
+  if(beat%16&&airtime(beat))padChord(now+.05,chord(),.6);
  }
  function runResume(){
   if(!ctx)return;
@@ -114,6 +137,9 @@ var SCORE=(function(){
   var now=ctx.currentTime;if(next<now-.25){var pos=Date.now()/1000/STEP;beat=Math.ceil(pos);next=now+(beat-pos)*STEP+.02}
   while(next<now+.25){
    var t=next,i=beat%16,b=Math.floor(beat/16)%16,ch=CHORDS[b];
+   foley(t,beat)
+   if(!airtime(beat)){next+=STEP;beat++;continue}
+   if(beat%1024===0)cue('radio')
    if(!i)padChord(t,ch,1);
    if([0,6,10].indexOf(i)>=0)tone(132,t,.43,.26,band,'sine',.006,32);
    if(i===4||i===12){hiss(1740,.72,t,.31,.16,band);tone(186,t,.17,.075,band,'triangle',.002,121)}
@@ -149,6 +175,7 @@ var SCORE=(function(){
   if(!ctx||!shouldRun()||ctx.state!=='running')return;var t=ctx.currentTime;
   if(kind==='door'){hiss(410,.7,t,.43,.22,master);[1318,988].forEach(function(f,i){tone(f,t+.17*i,1.56,.064,room);tone(f*2.01,t+.17*i,.62,.014,room)})}
   else if(kind==='car'){var p=hiss(485,.53,t,6,.19,rainBus,2.6,-.95);if(p.pan)p.pan.linearRampToValueAtTime(.95,t+4.2);tone(92,t,5,.048,rainBus,'triangle',2.1,55)}
+  else if(kind==='collar'){[1900,2550,1980,2600].forEach(function(f,i){tone(f,t+.19*i,.18,.013,room,'sine',.006,0,-.6+i*.1)})}
   else if(kind==='ring'){stopCue('ring');for(var k=0;k<2;k++){ringBurst(440,t+k*3.2);ringBurst(480,t+k*3.2)}}
   else if(kind==='cursor'){tone(620,t,.035,.038,room,'sine',.002,380)}
   else if(kind==='confirm'){tone(523,t,.09,.048,room,'sine',.003);tone(784,t+.045,.16,.042,room,'sine',.005)}
@@ -176,5 +203,5 @@ var SCORE=(function(){
  }
  // o: any of {scene: 0 street | 1 video store | 2 bar, door: which shop you're facing on the street, wet, level, hush}
  function set(o){for(var k in o)S[k]=o[k];if(shouldRun()){if(!ctx)start();else syncPower()}else syncPower()}
- return {start:start,set:set,cue:cue,stopCue:stopCue,mix:mix}
+ return {toggle:toggle,tuned:function(){return station},start:start,set:set,cue:cue,stopCue:stopCue,mix:mix}
 })();

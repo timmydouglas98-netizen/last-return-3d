@@ -129,12 +129,13 @@
 
     function navigate(venue) {
       try { if (venue === "video" || venue === "karaoke") localStorage.setItem("fsn-last-venue", venue); } catch (e) {}
+      if(typeof window!=="undefined" && window.PellHost)return window.PellHost.go(venue);
       if (viaLoader()) {
         try {
           sessionStorage.setItem("fsn-target", venue);
           sessionStorage.setItem("fsn-instant", "1");
         } catch (e) {}
-        location.reload();
+        if(typeof location.replace==="function") location.replace("pell.html#"+venue); else location.reload();
       } else {
         location.href = MAP[venue];
       }
@@ -186,6 +187,7 @@
 
     // Confirm boot on first successful paint (after a short stability settle) so quick switches never trigger false rollbacks
     function ackBoot(venue, version) {
+      if(typeof window!=="undefined" && window.PellHost)return window.PellHost.ready(venue,version);
       bootInfo.venue = venue;
       bootInfo.version = version;
       bootInfo.at = Date.now();

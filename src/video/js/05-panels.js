@@ -426,7 +426,7 @@
     var oddCard = oddTape
       ? '<button class="pick odd-tape" data-m="odd-tape"><span class="why">Unlabelled</span><span class="pt">Unlabelled tape</span><span class="pn">No sleeve · no barcode · masking tape on the spine</span></button>'
       : "";
-    openModal('<div class="panel"><div class="clerk-head"><div class="clerk-face" aria-hidden="true">←</div><p>' +
+    openModal('<div class="panel ledger"><div class="clerk-head"><div class="clerk-face" aria-hidden="true">←</div><p>' +
       headText +
       '</p></div><div class="picks">' + oddCard +
       list.slice(-6).reverse().map(function (it) {

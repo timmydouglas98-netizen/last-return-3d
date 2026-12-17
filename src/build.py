@@ -2,7 +2,7 @@
 """Builds the unified Friday & Saturday Night TizenBrew app from src/.
 
 Produces:
-  - app/index.html   (unified TizenBrew loader with IndexedDB cache & SHA-256 + APP_VERSION checks)
+  - app/pell.html    (single TizenBrew package, app/index.html redirects here)
   - app/street.html  (the shared Strip Mall hub connecting both venues)
   - app/store.html   (Friday Night Video)
   - app/bar.html     (Saturday Night Karaoke)
@@ -379,13 +379,17 @@ def main():
             + ". Bump APP_VERSION and/or pass --ref-<venue> / --ref-all."
         )
 
+    from package_tv import package
+    loader = package(json.loads((ROOT/"package.json").read_text())["version"],
+                     dict(street=street, video=store, karaoke=bar))
     # Write built files & manifest
     # nothing goes out with a marker still in it (a shared file or a store piece that never got swapped in)
-    for name, content in (("app/index.html", loader), ("app/street.html", street), ("app/store.html", store), ("app/bar.html", bar)):
+    for name, content in (("app/pell.html", loader), ("app/street.html", street), ("app/store.html", store), ("app/bar.html", bar)):
         left = re.findall(r"@@(?:SHARED_[A-Z_]+|INCLUDE [\w./-]+)@@|/\*\s*(?:ROOM_ENGINE|BAR_ROOM)\s*\*/", content)
         if left:
             raise RuntimeError(f"{name} still has unreplaced markers: {', '.join(sorted(set(left)))}")
-    (ROOT / "app" / "index.html").write_text(loader, encoding="utf-8")
+    (ROOT / "app" / "pell.html").write_text(loader, encoding="utf-8")
+    (ROOT / "app" / "index.html").write_text('<!doctype html><title>Pell Lake</title><script>location.replace("pell.html")</script>',encoding="utf-8")
     (ROOT / "app" / "street.html").write_text(street, encoding="utf-8")
     (ROOT / "app" / "store.html").write_text(store, encoding="utf-8")
     (ROOT / "app" / "bar.html").write_text(bar, encoding="utf-8")
@@ -401,7 +405,7 @@ def main():
     rel_path.write_text(json.dumps(rel, indent=2) + "\n", encoding="utf-8")
 
     for name, content in [
-        ("app/index.html", loader),
+        ("app/pell.html", loader),
         ("app/street.html", street),
         ("app/store.html", store),
         ("app/bar.html", bar),

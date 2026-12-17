@@ -244,3 +244,14 @@ ok(n4.tonight().length === 3, "non-consecutive repeat is kept");
 })();
 
 console.log("World tests: " + passed + " passed, 0 failed.");
+{
+ const W=world({},new Date(2026,0,1,11)), phases=new Set()
+ for(let i=0;i<56;i++){
+  const day=new Date(2026,0,1+i,21),late=new Date(2026,0,2+i,4),event=W.district(day)
+  phases.add(event.phase)
+  assert.equal(event.phase,W.district(late).phase)
+  if(event.notice)assert.equal(event.notice,W.notice(day))
+  if(event.cat)assert(W.notice(day).includes("Pepper"))
+ }
+ assert.equal(phases.size,28)
+}

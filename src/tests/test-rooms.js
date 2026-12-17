@@ -32,7 +32,7 @@ const env={
  setTimeout(fn,ms){timers.push({fn,ms});return timers.length}
 }
 vm.runInNewContext(fs.readFileSync(__dirname+'/../scenes/room.js','utf8'),env)
-for(const [scene,n] of [[0,3],[1,9],[2,7]]){
+for(const [scene,n] of [[0,3],[1,10],[2,7]]){
  let selected=[],backs=0,ticks=[]
  timers=[];rafs=[]
  const root=element()
