@@ -1,16 +1,22 @@
-# Last Return 3D
+# Last Return • The Strip
 
-Standalone TizenBrew experiment for the 2020 Samsung Serif. This is an independent module with no production updater or account connection. The car park and video store are walkable. Karaoke is an exterior only. Holds last until you close the app. No streaming.
+An experimental Samsung TV edition of Friday & Saturday Night. Two shops, a fixed camera and a remote. The walking demo lives in the prototype folder.
 
-## Try it
+## On the TV
 
-Open app/index.html on a computer or add this repository as a separate GitHub module in TizenBrew. Leave Friday & Saturday Night installed.
+In TizenBrew, add the GitHub module `timmydouglas98-netizen/last-return-3d`. If you already have the walking demo, refresh the module and reopen it. Look for **Last Return • The Strip**. Keep the original Friday & Saturday Night installed.
 
-- Press OK for the guided walk. At a rack, use Left and Right to change aisles. Press OK to browse, then use all four arrows to move between cases. OK picks up a tape and OK again toggles a hold.
-- Press Up to start free walking from the car park or aisle view. Hold Up or Down to move and Left or Right to turn. OK returns to guided navigation. Back steps out.
-- Blue or Info toggles the frame rate and most recent key event. Red cycles resolution, Green changes weather and Yellow toggles sound. Keyboard equivalents are I, Q, W and M.
-- Test 540p first. Check the input line while holding and releasing Up. If you see no new event, the host may have intercepted the key. Movement stops after 2.2 seconds without further input as a safeguard against missing key-up events.
+- Left and Right cycle through every destination. Up and Down jump between nearby objects. OK opens the highlighted object. Back closes a panel or steps outside. Press Back twice on the street to exit.
+- On the street, Blue toggles sound. After 20 seconds the labels fade. Use an arrow to bring them back.
+- Friday Night Video has a front desk for your Stremio sign-in and settings. Browse the shelves, search by actor or title, get a clerk pick, choose a year for Rewind Night, or revisit the return slot. Use the back office for player controls and diagnostics.
+- At Saturday Night Karaoke, choose a song from the binder, check Up next, or scan the Phone requests code. The service bell opens settings. The queue survives trips across the street in the same session.
 
-## Build
+Local settings and sign-in are separate from the original app. Signing in to the same Stremio account shares cloud library and viewing activity. Live catalogues, add-ons and online karaoke require internet access. Phone requests and embedded playback reuse the original project's hosted companion pages. Phone requests use the ntfy.sh relay.
 
-Edit src and run `python3 build.py`. Commit the rebuilt app/index.html with its source. No dependencies or network calls are required. Sample catalogue and fonts come from Friday & Saturday Night. Artwork from MetaHub belongs to its respective owners.
+## On a computer
+
+Open app/index.html for a local preview. Use arrows, Enter and Escape, or click a room marker. TV playback needs a compatible device. For local development serve the folder and open app/street.html directly to bypass the network updater.
+
+## Build and publish
+
+Run `python3 src/build.py --ref-all main` with Node installed to test and assemble the app. Commit source and built pages first. Rebuild with `python3 src/build.py --ref-all "$(git rev-parse HEAD)"` and commit release.json to pin each venue to the tested files. Push both commits together to this experimental repository only.

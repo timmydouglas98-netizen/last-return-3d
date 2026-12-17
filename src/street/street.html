@@ -1,0 +1,45 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Last Return • The Strip</title>
+<style>/* @@SHARED_FONTS@@ */
+html,body{margin:0;background:#070612;overflow:hidden}
+#strip.day{filter:brightness(1.25) saturate(.91)}
+#strip.golden{filter:sepia(.21) brightness(1.13)}
+</style><body><main id="strip" data-fsn="fsn-street"></main>
+<script>
+(function(){
+"use strict";
+var APP_VERSION = "1.1.0";
+/* @@SHARED_VENUE_BRIDGE@@ */
+/* @@SHARED_ART_KIT@@ */
+/* @@SHARED_WORLD@@ */
+/* @@SHARED_UI@@ */
+/* ROOM_ENGINE */
+var scene=0,venue=0,weather=0,armed=0,leaving=false;
+function read(k,d){try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}}
+var vp=read('fnv-prefs',{}),bp=read('snk-prefs',{}),root=document.getElementById('strip');
+try{venue=localStorage.getItem('fsn-last-venue')==='karaoke'?1:0}catch(e){}
+/* STREET_SCORE */
+muted=read('lr-muted',false)===true;
+function unlock(){if(!muted)try{startSound()}catch(e){}}
+function change(i){venue=i;unlock();mix();cue('tap')}
+function visit(i){
+ if(leaving)return;leaving=true;venue=i;unlock();cue('door');
+ root.classList.add('lr-leave');
+ setTimeout(function(){FSN.go(i?'karaoke':'video')},275)
+}
+function back(){
+ if(Date.now()-armed<3000){try{tizen.application.getCurrentApplication().exit()}catch(e){window.history.back()}return}
+ armed=Date.now();stripView.message('Press Back again to exit');setTimeout(stripView.paint,3000)
+}
+var stripView=roomView(root,0,'The Strip',[
+ [616,539,vp.storeName||'Friday Night Video','Browse the tapes  /  Pick up where you left off'],
+ [1358,539,bp.barName||'Saturday Night Karaoke','Choose a song  /  Send a request from your phone']
+],venue,visit,back,change,{car:function(){cue('car')},calm:function(){return vp.atmos==='calm'}});
+function sky(){var w=WORLD.weather();weather=w==='snow'?2:/rain|storm|drizzle|shower/.test(w)||(!vp.wxPlace&&(!vp.wxMode||vp.wxMode==='live'))?0:1;stripView.weather(weather);root.classList.remove('day','golden');root.classList.add(vp.outside==='sunset'?'golden':WORLD.mode());mix()}
+sky();WORLD.refresh(sky);setInterval(sky,60000);
+function sound(){muted=!muted;try{localStorage.setItem('lr-muted',JSON.stringify(muted))}catch(e){}unlock();mix();stripView.message(muted?'Street sound off':'Street sound on');setTimeout(stripView.paint,1400)}
+document.addEventListener('keydown',function(e){var k=e.keyCode;if(e.repeat)return;if(k===406||k===77)sound();else if(!stripView.key(k))return;e.preventDefault()});
+document.addEventListener('visibilitychange',function(){if(ctx){if(document.hidden)ctx.suspend();else if(!muted)ctx.resume()}});
+try{tizen.tvinputdevice.registerKey('ColorF3Blue')}catch(e){}
+FSN.ackBoot('street',APP_VERSION);
+})();
+</script></body></html>

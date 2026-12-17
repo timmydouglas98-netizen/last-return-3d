@@ -1,16 +1,25 @@
 {
   "name": "last-return-3d",
-  "version": "0.1.1",
-  "description": "Standalone 3D video store test",
+  "version": "0.2.0",
+  "description": "Friday Night Video and Saturday Night Karaoke, fixed-camera edition for TizenBrew",
   "packageType": "app",
-  "appName": "Last Return 3D \u2022 Test",
+  "appName": "Last Return \u2022 The Strip",
   "appPath": "app/index.html",
   "keys": [
     "ColorF0Red",
     "ColorF1Green",
     "ColorF2Yellow",
     "ColorF3Blue",
-    "Info"
+    "MediaPlayPause",
+    "MediaPlay",
+    "MediaPause",
+    "MediaStop",
+    "MediaRewind",
+    "MediaFastForward",
+    "ChannelUp",
+    "ChannelDown",
+    "Info",
+    "Caption"
   ],
   "license": "MIT"
 }
