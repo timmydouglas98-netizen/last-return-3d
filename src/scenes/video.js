@@ -18,6 +18,22 @@ function cutView(fn,instant){
  if(!instant&&typeof UI==='object'&&UI.cut)UI.cut(fn);
  else fn();
 }
+// The shelf close-up stays composited over the catalogue for one short
+// dissolve. Stop WebGL first. No framebuffer copies or extra render targets.
+var rememberedTape=null,rackTimer=0;
+function endRackCut(){
+ clearTimeout(rackTimer);
+ foyer.classList.remove('rack-out','rack-in');
+ foyer.hidden=!atDoor;
+}
+function rackCut(go,opening){
+ endRackCut();
+ go();
+ if(isCalm()||window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+ foyer.hidden=false;
+ foyer.classList.add(opening?'rack-out':'rack-in');
+ rackTimer=setTimeout(endRackCut,190);
+}
 function enterAisle(key,instant){
  if(key==='cw'&&!aisleList('cw').length){
   toast(account?'Nothing in progress yet — showing New Releases.':'Sign in at the front desk to see Continue Watching.',3500);
@@ -28,21 +44,39 @@ function enterAisle(key,instant){
   atDoor=false;foyer.hidden=true;videoRoom.active(false);
   if(key)selectAisle(key);
   var r=rowKinds.indexOf('shelf');
-  if(r>=0){focus={r:r,c:0};applyFocus(true)}
+  if(r>=0){
+   focus={r:r,c:0};
+   if(!key&&rememberedTape&&rememberedTape.aisle===aisle){
+    rows.some(function(row,i){
+     if(rowKinds[i]!=='shelf')return false;
+     return Array.prototype.some.call(row,function(el,j){
+      if(el.getAttribute('data-id')!==rememberedTape.id)return false;
+      focus={r:i,c:j};return true;
+     });
+    });
+   }
+   applyFocus(true);
+  }
   if(typeof updateHumLevel==='function')updateHumLevel();
   updateClockState();
  }
- cutView(go,instant||!wasDoor);
+ if(wasDoor&&!instant&&(!key||key==='new'))rackCut(go,true);
+ else cutView(go,instant||!wasDoor);
 }
 function lobby(instant){
  var wasDoor=atDoor;
+ if(!wasDoor&&rowKinds[focus.r]==='shelf'){
+  var tape=rows[focus.r][focus.c];
+  if(tape)rememberedTape={aisle:aisle,id:tape.getAttribute('data-id')};
+ }
  function go(){
   atDoor=true;
   foyer.hidden=false;videoRoom.active(true);
   if(typeof updateHumLevel==='function')updateHumLevel();
   updateClockState();
  }
- cutView(go,instant||wasDoor);
+ if(!instant&&!wasDoor)rackCut(go,false);
+ else {endRackCut();go()}
 }
 function roomAction(i){
  if(modal||P||osk||trailerView)return;

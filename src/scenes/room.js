@@ -69,6 +69,7 @@ function roomView(root,scene,place,spots,start,choose,back,tick,opts){
  function clearZoom(){startZoom=0;holdZoom=false;clearTimeout(holdTimer);holdTimer=null;root.classList.remove('lr-close')}
  function openSpot(i){
   if(busy)return;
+  if(scene===1&&i<2&&window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches){choose(i);return}
   if(!live||opts.calm&&opts.calm()||spots[i].exit&&i!==2){choose(i);return}
   busy=true;holdZoom=false;clearTimeout(holdTimer);holdTimer=null;startZoom=performance.now();root.classList.add('lr-close');poke();
   setTimeout(function(){
@@ -288,8 +289,8 @@ function roomView(root,scene,place,spots,start,choose,back,tick,opts){
   g.clearRect(0,0,800,450);
   if(calm&&!live){calmAgain();return}
   if(live){
-   var z=holdZoom?1:(startZoom?Math.min(1,(ms-startZoom)/350):0);
-   live(calm?2:t,current,spots,light,z>0?1:0);
+   var z=holdZoom?1:(startZoom?Math.min(1,Math.max(0,ms-startZoom)/210):0);
+   live(calm?2:t,current,spots,light,scene===1&&current<2?z:(z>0?1:0));
    if(calm){calmAgain();return}
   }
   if(!scene){

@@ -1758,3 +1758,9 @@ body.night .logo { box-shadow: 0 0 0 2px rgba(241,228,194,.25), 0 0 34px rgba(24
    focus order and invisible in the margins of non-widescreen displays. */
 #foyer{position:fixed;box-shadow:0 0 0 300vmax #080909}
 #foyer:not([hidden]) + .store{visibility:hidden;pointer-events:none}
+
+/* Carry the brass lip of the navy rack into the readable view. */
+.store .shelf-wrap::after { background: #20365a; border-top-color: #cb9342; }
+#foyer.rack-out { pointer-events: none; animation: rack-out 170ms ease-out both; }
+#foyer.rack-in { animation: rack-out 150ms ease-in reverse both; }
+@keyframes rack-out { from { opacity: 1; } to { opacity: 0; } }

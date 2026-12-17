@@ -327,7 +327,7 @@
     if (!keepFocus) focus = { r: rowKinds.indexOf("shelf") !== -1 ? rowKinds.indexOf("shelf") : 0, c: 0 };
     clampFocus(); applyFocus(true);
     if(typeof videoRoom==='object'&&videoRoom&&videoRoom.stock&&!onSample){
-      var posters=aisleList('new').slice(0,16);
+      var posters=aisleList('new').slice(0,24);
       videoRoom.stock(posters.map(function(it){return {name:it.name,year:it.year,url:it.poster||''}}))
     }
   }

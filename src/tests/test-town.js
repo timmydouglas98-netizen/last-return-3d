@@ -18,7 +18,7 @@ const gl=new Proxy({
  },
  bufferSubData(_,offset,data){
   assert.equal(offset,0)
-  assert(data.byteLength<=allocBytes)
+  assert(data.byteLength+6*15*4<allocBytes)
   assert(data.every(Number.isFinite))
   batches.push(data.length)
  },
@@ -116,6 +116,17 @@ for(let scene=0;scene<3;scene++){
   assert(cyanCallsRing>cyanCallsNormal,'expected extra pulsing cyan halo when WORLD.odd("phone") is active')
  }
  if(scene===1){
+  let eyes=[]
+  gl.uniform3f=(_,x,y,z)=>eyes.push([x,y,z])
+  for(let rack of [0,1]){
+   eyes=[]
+   for(let zoom of [.1,.5,1])frame(2,rack,pins,noop,zoom)
+   assert(eyes[0][2]>eyes[1][2]&&eyes[1][2]>eyes[2][2])
+   assert(eyes.every(e=>e[0]===(rack?-.52:-3.85)))
+  }
+  gl.uniform3f=noop
+  frame.stock(Array.from({length:24},(_,i)=>({name:'Tape '+i,url:''})),noop)
+  assert(subUploads.some(u=>u.x===1792&&u.w===240&&u.h===160))
   // Verify WORLD.odd('tape') renders the matte-black VHS cassette on the return counter
   let normalLen=0,tapeLen=0
   const origSub=gl.bufferSubData
