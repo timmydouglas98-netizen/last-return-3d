@@ -1,0 +1,16 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Last Return • Friday & Saturday Night 3D</title><style>
+__FONTS__
+*{box-sizing:border-box}body{background:#040407;color:#fff7df;margin:0;overflow:hidden;user-select:none;font:1.8vw VT323,monospace}main{position:absolute;width:100vw;height:56.25vw;top:50%;transform:translateY(-50%);overflow:hidden}
+canvas,#fx,#veil{position:absolute;width:100%;height:100%;pointer-events:none}#veil{background:linear-gradient(#06071977,transparent 17%,transparent 75%,#040410e6),radial-gradient(ellipse,transparent 59%,#0005);box-shadow:inset 0 0 4vw #0005}
+header,footer,#perf,#prompt{position:absolute;left:4%;right:4%;display:flex;align-items:center;text-shadow:1px 2px 3px #000;transition:opacity .4s}header{top:5%}footer{bottom:4%;justify-content:center;gap:1.7vw;color:#ede8db}#loc{margin-right:auto;letter-spacing:.08em}#loc:before{content:"";display:inline-block;width:.43em;height:.67em;background:#ffce4a;box-shadow:.58em 0 #ffce4a,1.16em 0 #ffce4a;transform:skew(-24deg);margin-right:1.7em}
+button{font:inherit;background:none;border:none;padding:.2vw .6vw;color:inherit;cursor:pointer;text-shadow:inherit}button:hover{color:#ffcf52}b{color:#ffda78;font-weight:400}
+#prompt{justify-content:center;bottom:10%;font-size:2.6vw}#perf{top:11%;color:#9eecd6}#tape{position:absolute;top:17%;left:22%;width:56%;display:none;align-items:center;padding:2.3vw;box-shadow:0 2vw 7vw #000;background:#ede3c7;color:#26202a;border-top:.7vw solid #244b86;transform:rotate(-1deg)}#tape img{width:19vw;box-shadow:-.58vw .25vw #1c1820,.3vw .4vw 1vw #0006;margin-right:2.4vw}h1{font:600 2.6vw/1.08 Oswald;margin:.65vw 0}p{margin:1vw 0}em{color:#23497d;font:bold italic 1.6vw Oswald}#status{color:#9c291a;border:.17vw solid;display:inline-block;padding:.18vw .6vw;transform:rotate(-3deg)}.idle header,.idle footer,.idle #prompt{opacity:0}.idle{cursor:none}#err{position:absolute;top:43%;left:10%;right:10%;text-align:center;background:#080813c9;z-index:8}
+</style></head><body><main id="app"><canvas id="v"></canvas><canvas id="fx" width="960" height="540"></canvas><div id="veil"></div><header><span id="loc"></span><button id="mute">M · SOUND OFF</button><button id="rain">W · RAIN</button><button id="quality"></button><button id="info">I · FPS</button></header><div id="perf"></div><section id="tape"></section><div id="prompt"></div><footer id="keys"></footer><div id="err">Stocking the shelves…</div></main>
+<script>
+var $=function(id){return document.getElementById(id)},movies=__MOVIES__,covers=__COVERS__;
+window.onerror=function(m,s,l){$('err').textContent='3D error · '+m+' · line '+l};
+var scene=0,venue=0,weather=0;
+__SOUND__
+__WORLD__
+__INPUT__
+</script></body></html>
