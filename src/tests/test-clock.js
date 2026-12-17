@@ -177,10 +177,12 @@ function rms(arr) {
   nowMs += 100;
   assertNear(c.time(), stalledAtTime, 1e-6, "Test 3: time() remains frozen between stalled reports");
 
-  // Audio resumes from 15.08s and advances smoothly
+  // Audio resumes from 15.08s and advances smoothly (no backward snap on recovery!)
+  var beforeRecovery = c.time();
   nowMs += 50;
   c.report(15.08, { src: "YT.Player", state: 1 });
   assert(c.stats().stalled === false, "Test 3: stalled clears as soon as reportedSec advances");
+  assert(c.time() >= beforeRecovery - 1e-12, "Test 3: zero backward snap across micro-stall recovery report");
 
   var prev = c.time();
   var backAfterResume = 0;
@@ -193,6 +195,24 @@ function rms(arr) {
   }
   assert(backAfterResume === 0, "Test 3: zero backward steps after stall recovery");
   assertNear(c.time(), 15.08 + 10 * 0.075, 0.025, "Test 3: clock tracks audio smoothly after stall recovery");
+})();
+
+// 3b. Seeking while paused clears seeking hold so resume is never wedged
+(function testSeekWhilePausedThenResume() {
+  var nowMs = 6000;
+  var c = createPlaybackClock({ now: function () { return nowMs; } });
+  c.report(30.0, { src: "YT.Player", state: 1 });
+  nowMs += 100;
+  c.seekTo(60, false);
+  assert(c.stats().seeking === true, "Test 3b: seeking active after seekTo");
+  c.pause();
+  assert(c.stats().seeking === false, "Test 3b: pause() clears seeking hold");
+  assertNear(c.time(), 60.0, 1e-6, "Test 3b: pause() preserves seek target");
+  nowMs += 200;
+  c.resume();
+  assert(c.stats().paused === false && c.stats().state === 1 && c.stats().seeking === false, "Test 3b: resume() starts cleanly with seeking=false");
+  nowMs += 200;
+  assertNear(c.time(), 60.2, 0.01, "Test 3b: advances cleanly after pause-during-seek + resume");
 })();
 
 // 4. Instant local pause() + stale state=1 report + resume()

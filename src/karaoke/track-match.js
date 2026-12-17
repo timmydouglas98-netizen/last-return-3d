@@ -76,6 +76,12 @@ function rankVideos(list, song, mode, candDurs) {
     : /\b(cover|live|remix|reaction|tutorial|lesson|karaoke|instrumental|slowed|sped|8d|nightcore|lyrics?)\b/;
   var want = /\b(instrumental|karaoke|backing|minus one|no vocals)\b/;
   function low(x) { return String(x).toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim(); }
+  function matchWord(hay, needle) {
+    if (!hay || !needle) return false;
+    return new RegExp("(^|\\s)" + needle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(\\s|$)").test(hay);
+  }
+  var hasCandDurs = (typeof candDurs === "number" && candDurs > 0) ||
+    (Array.isArray(candDurs) && candDurs.some(function (x) { return typeof x === "number" && x > 0; }));
   var artFull = low(song.a), art = low(firstArtistFn(song.a)), seen = {};
   var cleanT = low(cleanTitleFn(song.t));
 
@@ -89,7 +95,8 @@ function rankVideos(list, song, mode, candDurs) {
     var sc = d * 1.5 + (v.rank || 0) * 0.4;
     var ch = low(v.ch);
     var isTopic = / topic$/.test(ch) || /provided to youtube by/i.test(v.desc || "");
-    var isArtistCh = (artFull && ch.indexOf(artFull) !== -1) || (art && ch.indexOf(art) !== -1);
+    var isKaraokeCh = /\b(karaoke|instrumental|backing|sing\s+king|karafun)\b/.test(ch) && !/\b(karaoke|instrumental|backing)\b/.test(artFull);
+    var isArtistCh = !isKaraokeCh && (matchWord(ch, artFull) || matchWord(ch, art));
     var isVevo = /\bvevo\b/.test(ch);
     var official = isTopic || isArtistCh || isVevo;
 
@@ -106,7 +113,7 @@ function rankVideos(list, song, mode, candDurs) {
       if (/official instrumental/.test(t)) sc -= 6;
       if (/\bkaraoke\b/.test(t) && !official) sc += 3;
       if (/\b(official|original|studio|album)\s+instrumental\b/.test(t) || /\b(stems?|multitrack)\b/.test(t)) sc -= 12;
-      if (d > 0 && d <= 1.5) sc -= 4;
+      if (v.dur > 0 && hasCandDurs && d <= 1.5) sc -= 4;
       if (!official && /\b(karaoke version|in the style of|made famous by|tribute)\b/.test(t)) sc += 6;
     }
 

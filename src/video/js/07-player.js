@@ -141,14 +141,17 @@
     function send(u) { fl.last = u; fl.subs.slice().forEach(function (f) { try { f(u); } catch (e) {} }); }
     var failedSources = [], shown = [], all = [], answered = 0, ready = false, graceStarted = false, graceFired = false, finished = false, bestChanged = false;
     function emit() {
+      if (copyFlights[key] !== fl) return;
       var done = answered === sources.length;
       // settle on a best copy once a cached debrid one is in, or after a few seconds if what we have is playable, or when everyone's answered
       if (!ready && (done || (shown[0] && tierOf(shown[0]) === 0) || (answered > 0 && graceFired && shown[0] && tierOf(shown[0]) <= 2))) ready = true;
       if (done && !finished) {
         finished = true;
         // only a full answer is kept: if an addon timed out, the next try asks everyone again
-        if (!failedSources.length) copyCache[key] = { t: Date.now(), raw: all.slice(), note: "" };
-        if (copyFlights[key] === fl) delete copyFlights[key];
+        if (copyFlights[key] === fl) {
+          if (!failedSources.length) copyCache[key] = { t: Date.now(), raw: all.slice(), note: "" };
+          delete copyFlights[key];
+        }
         diag.copies(all.length, sources.length, failedSources);
       }
       send({ copies: shown.slice(), note: "", ready: ready, done: done, answered: answered, total: sources.length, failed: failedSources.length, bestChanged: bestChanged });
@@ -217,10 +220,11 @@
 
   // --- the counter: checkout, copies, resume ---
   var co = null;   // the rental in progress: { it, vid, copies, note }
-  function checkoutView(it, vid) {
+  function checkoutView(it, vid, onBack, quiet) {
     vid = vid || it.id;
-    var mine = co = { it: it, vid: vid, copies: null };
-    sfx("receipt");
+    var backFn = onBack || closeModal;
+    var mine = co = { it: it, vid: vid, copies: null, onBack: backFn };
+    if (!quiet) sfx("receipt");
     var due = new Date(Date.now() + 3 * 864e5);
     var months = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
     var title = it.name + (it.type === "series" ? " " + epLabel(vid) : "");
@@ -231,7 +235,8 @@
       '<div class="row"><span>LATE FEES</span><span>$0.00</span></div>' +
       '<div class="foot">THANKS FOR RENTING!<br>PLEASE BE KIND · REWIND</div></div>' +
       '<div class="details" id="coSide"><h3>' + esc(title) + '</h3><p class="note" id="coMsg">Checking the back room for copies…</p>' +
-      '<div class="actions col"><button class="btn" data-m="play" data-id="' + esc(it.id) + '">Open in the Stremio app instead</button><button class="btn" data-m="close">Back to the aisles</button></div></div></div></div>');
+      '<div class="actions col"><button class="btn" data-m="play" data-id="' + esc(it.id) + '">Open in the Stremio app instead</button><button class="btn" data-m="close">Back to the aisles</button></div></div></div></div>', backFn);
+    modal.view = "checkout";
     var drawn = false;
     streamCopies(it, vid, function (r) {
       if (co !== mine || !$("coSide")) return;   // only this visit to the counter, not an earlier one for the same tape
@@ -282,7 +287,10 @@
       rankCopies(co.copies).slice(0, 30).map(function (c) {
         var i = co.copies.indexOf(c);
         return '<button class="copy" data-m="copy" data-i="' + i + '">' + stickers(c) + '<span class="src">' + esc((c.addon ? c.addon + " · " : "") + (c.file || "")) + "</span></button>";
-      }).join("") + '</div><div class="actions"><button class="btn" data-m="close">Back to the aisles</button></div></div>');
+      }).join("") + '</div><div class="actions"><button class="btn" data-m="close">Back to the aisles</button></div></div>', function () {
+        if (co) checkoutView(co.it, co.vid, co.onBack, true); else closeModal();
+      });
+    modal.view = "copies";
   }
   function resumePoint(it, vid) {
     var lp = progressMap[it.id];
@@ -320,8 +328,10 @@
     if (!c.fake && !copyUrl(c)) { toast("That copy is a torrent. Add your streaming server in Player settings first.", 5000); return; }
     var t = resumePoint(co.it, co.vid);
     if (t) {
+      var fromCopies = modal && modal.view === "copies";
       openModal('<div class="panel" role="dialog" aria-label="Resume"><div class="clerk-head"><div class="clerk-face" aria-hidden="true">▶</div><p>You stopped this tape at ' + fmtTime(t) + ".</p></div>" +
-        '<div class="actions"><button class="btn primary" data-m="resume" data-t="' + t + '">Pick up from ' + fmtTime(t) + '</button><button class="btn" data-m="fromstart">Start from the beginning</button><button class="btn" data-m="close">Not now</button></div></div>');
+        '<div class="actions"><button class="btn primary" data-m="resume" data-t="' + t + '">Pick up from ' + fmtTime(t) + '</button><button class="btn" data-m="fromstart">Start from the beginning</button><button class="btn" data-m="close">Not now</button></div></div>',
+        fromCopies ? copiesView : function () { if (co) checkoutView(co.it, co.vid, co.onBack, true); else closeModal(); });
       return;
     }
     beginPlayback(0);
@@ -341,7 +351,7 @@
       '<div class="desk-side"><label for="serverUrl">Streaming server for plain torrents (optional)</label>' +
       '<input class="field" id="serverUrl" data-m="input" data-submit="saveserver" value="' + esc(prefs.server || "") + '" placeholder="http://192.168.1.20:11470">' +
       '<p class="note">Cached Real-Debrid copies don\'t need this. For plain torrents, run Stremio on a computer at home and enter its address and port 11470.</p></div>' +
-      '<div class="actions"><button class="btn primary" data-m="saveserver">Save server</button><button class="btn" data-m="office">Back to the back office</button><button class="btn" data-m="close">Back to the aisles</button></div></div>');
+      '<div class="actions"><button class="btn primary" data-m="saveserver">Save server</button><button class="btn" data-m="office">Back to the back office</button><button class="btn" data-m="close">Back to the aisles</button></div></div>', function () { backOffice(0); });
     if (idx) { modal.idx = Math.min(idx, modal.els.length - 1); modalFocus(true); }
   }
 
@@ -353,8 +363,10 @@
     var d = new Date(t), mo = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.getMonth()];
     return d.getDate() + " " + mo + (d.getFullYear() !== new Date().getFullYear() ? " " + d.getFullYear() : "");
   }
-  function episodesView(it, season) {
-    openModal('<div class="panel" role="dialog" aria-label="Box set"><h3 class="details" style="margin:0;font-family:var(--f-spine);font-weight:400;text-transform:uppercase;color:var(--blue);font-size:30px">' + esc(it.name) + '</h3><p class="note">Opening the box set…</p><div class="actions"><button class="btn" data-m="close">Back to the aisles</button></div></div>');
+  function episodesView(it, season, onBack) {
+    var backFn = onBack || closeModal;
+    openModal('<div class="panel" role="dialog" aria-label="Box set"><h3 class="details" style="margin:0;font-family:var(--f-spine);font-weight:400;text-transform:uppercase;color:var(--blue);font-size:30px">' + esc(it.name) + '</h3><p class="note">Opening the box set…</p><div class="actions"><button class="btn" data-m="close">Back to the aisles</button></div></div>', backFn);
+    modal.epBack = backFn;
     var view = modal.seq;
     getMeta(it).then(function (m) {
       if (!sameView(view)) return;
@@ -362,7 +374,7 @@
       if (!vids.length) {
         overlay.querySelector(".note").textContent = m.failedAt ? "I couldn't get the episode list from Stremio just now. Give it a minute and open the box set again."
           : "This box set came without an episode list. Try opening it in the Stremio app.";
-        if (m.failedAt) delete metaCache[it.id];
+        if (m.failedAt) delMetaCache(it.id);
         return;
       }
       var seasons = []; vids.forEach(function (v) { if (seasons.indexOf(v.season) === -1) seasons.push(v.season); });
@@ -379,7 +391,8 @@
           var mark = air ? " · airs " + air : it.videoId === v.id ? " · up to here" : ((lp && lp.v === v.id) || progressMap["ep:" + v.id] ? " · started" : "");
           var en = v.episode === null ? "?" : String(v.episode);
           return '<button class="ep" data-m="ep" data-id="' + esc(it.id) + '" data-vid="' + esc(v.id) + '"><b>E' + esc(en) + "</b>" + esc(v.title || "Episode " + en) + esc(mark) + "</button>";
-        }).join("") + '</div><div class="actions"><button class="btn" data-m="close">Back to the aisles</button></div></div>');
+        }).join("") + '</div><div class="actions"><button class="btn" data-m="close">Back to the aisles</button></div></div>', backFn);
+      modal.epBack = backFn; modal.epSeason = sn;
       var focusEp = Array.prototype.filter.call(overlay.querySelectorAll(".ep"), function (b) { return it.videoId && b.getAttribute("data-vid") === it.videoId; })[0] || (season !== undefined ? overlay.querySelector(".seasons .btn.on") : overlay.querySelector(".ep"));
       if (focusEp) { modal.idx = modal.els.indexOf(focusEp); modalFocus(true); }
     });
@@ -406,6 +419,7 @@
     stage.innerHTML = '<object id="avobj" type="application/avplayer"></object>';
     $("player").classList.add("av");
     document.body.classList.add("av-active");
+    if (typeof UI === "object" && UI.screenPaused) UI.screenPaused(true);
     document.documentElement.style.background = "transparent"; document.body.style.background = "transparent";
     var paused = false, suspended = false, prepT = null, closed = false, audioPicked = false, pendingAudio = -1;
     function avTracks() {
@@ -642,13 +656,13 @@
     var name = it.name.length > 26 ? it.name.slice(0, 25) + "…" : it.name;
     ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
     var fs = name.length > 18 ? 40 : 50;
-    ctx.font = fs + "px Caprasimo, Georgia, serif";
+    ctx.font = fs + "px LR Sign, Georgia, serif";
     var tw = Math.min(860, ctx.measureText(name).width + 60);
     ctx.fillStyle = "#2a1c18"; ctx.fillRect(480 - tw / 2 + 5, 214 + 5, tw, 72);
     ctx.fillStyle = "#c8402e"; ctx.fillRect(480 - tw / 2, 214, tw, 72);
     ctx.lineWidth = 3; ctx.strokeStyle = "#2a1c18"; ctx.strokeRect(480 - tw / 2, 214, tw, 72);
     ctx.fillStyle = "#fff4dc"; ctx.fillText(name, 480, 214 + 36 + fs * .36, 820);
-    ctx.font = "500 20px Oswald, Impact, sans-serif"; ctx.fillStyle = "#2a1c18";
+    ctx.font = "500 20px LR Dot, monospace"; ctx.fillStyle = "#2a1c18";
     ctx.fillText("SAMPLE TAPE  ·  ON YOUR TV THE REAL ONE PLAYS RIGHT HERE", 480, 316);
     // a little tracking wobble running down the bars, on twos
     var y = Math.floor(t / 83) * 3 % 196;
@@ -691,10 +705,13 @@
     if (co.it && isHeld(co.it.id)) { unholdIt(co.it, true); toast("Picked up your hold. Enjoy!", 2400); }
     var c = co.copies[co.idx || 0];
     closeModal();
-    stopHum(); $("tvFrame").innerHTML = ""; clearTimeout(trailerTimer);
+    stopHum();
     P = { seq: ++playSeq, it: co.it, vid: co.vid, copies: co.copies, idx: co.idx || 0, start: resumeMs || 0, eng: null, menu: null, intro: null,
           lastSave: 0, lastSync: Date.now(), watched: 0, pend: 0, seekT: null, osdT: null, barT: null, subs: [], cues: null, cueLabel: "Off", ended: false,
           autoTries: 0, lastAt: 0, nextPre: false };
+    if (typeof UI === "object" && UI.screenPaused) UI.screenPaused(true);
+    if (typeof storeMusic === "function") storeMusic();
+    if (typeof updateClockState === "function") updateClockState();
     startPlayerLoops();
     var pl = $("player"); pl.hidden = false; pl.classList.toggle("vhs", !!prefs.vhs);
     $("pTitle").textContent = P.it.name + (P.it.type === "series" ? " · " + epLabel(P.vid) : "");
@@ -744,8 +761,8 @@
     // the label, handwritten at the store
     o += '<rect x="-304" y="-182" width="608" height="126" rx="9" fill="#f6eeda"' + I.replace('"5"', '"4"') + "/>";
     o += '<path d="M-302,-146 L-302,-172 Q-302,-180 -294,-180 L294,-180 Q302,-180 302,-172 L302,-146 Z" fill="#c8352b"/>';
-    o += '<text x="-284" y="-153" font-family="Oswald, Arial Narrow, sans-serif" font-weight="600" font-size="21" letter-spacing="4" fill="#fff6e4">PROPERTY OF ' + esc(prefs.storeName.toUpperCase().slice(0, 30)) + "</text>";
-    o += '<text x="-284" y="-84" font-family="Caprasimo, Cooper Black, Georgia, serif" font-size="46" fill="#1e3d93"' + (title.length > 20 ? ' textLength="560" lengthAdjust="spacingAndGlyphs"' : "") + ">" + esc(title) + "</text>";
+    o += '<text x="-284" y="-153" font-family="LR Dot, monospace" font-weight="600" font-size="21" letter-spacing="4" fill="#fff6e4">PROPERTY OF ' + esc(prefs.storeName.toUpperCase().slice(0, 30)) + "</text>";
+    o += '<text x="-284" y="-84" font-family="LR Sign, Georgia, serif" font-size="46" fill="#1e3d93"' + (title.length > 20 ? ' textLength="560" lengthAdjust="spacingAndGlyphs"' : "") + ">" + esc(title) + "</text>";
     o += '<path d="M-284,-70 L250,-70" stroke="#c9bfa6" stroke-width="2"/>';
     // the window and the two reels: all the tape is on the left one, rewound and ready
     o += '<clipPath id="t2Win"><rect x="-212" y="-30" width="424" height="150" rx="18"/></clipPath>';
@@ -800,7 +817,7 @@
     o += '<rect x="330" y="-40" width="1260" height="192" rx="20" fill="#2b2833"' + I + '/><rect x="336" y="126" width="1248" height="22" fill="#211e28"/>';
     o += '<rect class="t2-screen" x="420" y="-60" width="930" height="140" rx="30" fill="currentColor"' + I + '/><path d="M450,62 L1320,62" stroke="#fff" stroke-width="4" opacity=".35"/>';
     for (var g = 0; g < 7; g++) o += '<rect x="1400" y="' + (-6 + g * 16) + '" width="150" height="7" rx="3" fill="#17141d"/>';
-    o += '<text x="885" y="121" text-anchor="middle" font-family="Oswald, Arial Narrow, sans-serif" font-weight="600" font-size="22" letter-spacing="9" fill="#8f8ca0">VIDEOVISION</text><circle cx="1362" cy="113" r="6" fill="#ff4b3a"/>';
+    o += '<text x="885" y="121" text-anchor="middle" font-family="LR Dot, monospace" font-weight="600" font-size="22" letter-spacing="9" fill="#8f8ca0">VIDEOVISION</text><circle cx="1362" cy="113" r="6" fill="#ff4b3a"/>';
     // the VCR
     o += '<g class="t2-vcr" id="t2Vcr">';
     o += '<rect x="452" y="846" width="84" height="18" rx="4" fill="#15131a"/><rect x="1384" y="846" width="84" height="18" rx="4" fill="#15131a"/>';
@@ -811,13 +828,13 @@
     o += '<rect x="546" y="580" width="828" height="124" rx="10" fill="#0d0b12"' + I + "/>";
     o += '<g id="t2Flap"><rect x="560" y="592" width="800" height="100" fill="#25242e"/><path d="M560,604 L1360,604" stroke="#3f3e4c" stroke-width="6"/>' +
       '<path d="M900,662 L1020,662 M900,674 L1020,674" stroke="#15131a" stroke-width="5" stroke-linecap="round"/></g>';
-    o += '<text x="452" y="774" font-family="Oswald, Arial Narrow, sans-serif" font-weight="600" font-size="31" letter-spacing="10" fill="#cfcde0">VIDEOVISION</text>';
-    o += '<text x="452" y="806" font-family="Oswald, Arial Narrow, sans-serif" font-weight="600" font-size="15" letter-spacing="4" fill="#85839a">HQ · 4 HEAD · HI-FI STEREO</text>';
+    o += '<text x="452" y="774" font-family="LR Dot, monospace" font-weight="600" font-size="31" letter-spacing="10" fill="#cfcde0">VIDEOVISION</text>';
+    o += '<text x="452" y="806" font-family="LR Dot, monospace" font-weight="600" font-size="15" letter-spacing="4" fill="#85839a">HQ · 4 HEAD · HI-FI STEREO</text>';
     o += '<rect x="800" y="734" width="320" height="84" rx="8" fill="#06140a"' + I4 + '/><text class="t2-vfd" id="t2Vfd" x="960" y="796" text-anchor="middle">--:--</text>';
     [[1160, 84], [1258, 58], [1330, 58], [1402, 58]].forEach(function (b) { o += '<rect x="' + b[0] + '" y="760" width="' + b[1] + '" height="30" rx="7" fill="#9391b4"' + I4 + '/><rect x="' + (b[0] + 5) + '" y="764" width="' + (b[1] - 10) + '" height="7" rx="3" fill="#b9b7d6"/>'; });
     o += '<circle class="t2-led" id="t2Led" cx="1478" cy="775" r="9" fill="#3a1010" stroke="' + K + '" stroke-width="3"/>';
-    o += '<g transform="translate(430,596) rotate(-5)"><rect width="104" height="46" rx="5" fill="#f6eeda"' + I4 + '/><text x="52" y="20" text-anchor="middle" font-family="Oswald, Arial Narrow, sans-serif" font-weight="700" font-size="14" letter-spacing="1" fill="#c8352b">BE KIND</text>' +
-      '<text x="52" y="38" text-anchor="middle" font-family="Oswald, Arial Narrow, sans-serif" font-weight="700" font-size="14" letter-spacing="1" fill="#1e3d93">REWIND</text></g>';
+    o += '<g transform="translate(430,596) rotate(-5)"><rect width="104" height="46" rx="5" fill="#f6eeda"' + I4 + '/><text x="52" y="20" text-anchor="middle" font-family="LR Dot, monospace" font-weight="700" font-size="14" letter-spacing="1" fill="#c8352b">BE KIND</text>' +
+      '<text x="52" y="38" text-anchor="middle" font-family="LR Dot, monospace" font-weight="700" font-size="14" letter-spacing="1" fill="#1e3d93">REWIND</text></g>';
     o += "</g>";
     o += '<g id="t2Cas"></g>';
     o += '<rect width="1920" height="1080" fill="url(#t2Vig)"/>';
@@ -853,7 +870,7 @@
     face += '<rect x="' + lx.toFixed(1) + '" y="' + ly.toFixed(1) + '" width="' + lw.toFixed(1) + '" height="' + lh.toFixed(1) + '" rx="' + (4 * k).toFixed(1) + '" fill="#f6eeda" stroke="' + K + '" stroke-width="3"/>';
     face += '<rect x="' + lx.toFixed(1) + '" y="' + ly.toFixed(1) + '" width="' + (64 * k).toFixed(1) + '" height="' + lh.toFixed(1) + '" fill="#c8352b"/>';
     var fs = lh * .68, tw = lw - 64 * k - 150 * k;
-    face += '<text x="' + (lx + 84 * k).toFixed(1) + '" y="' + (ly + lh * .74).toFixed(1) + '" font-family="Caprasimo, Cooper Black, Georgia, serif" font-size="' + fs.toFixed(1) + '" fill="#1e3d93"' +
+    face += '<text x="' + (lx + 84 * k).toFixed(1) + '" y="' + (ly + lh * .74).toFixed(1) + '" font-family="LR Sign, Georgia, serif" font-size="' + fs.toFixed(1) + '" fill="#1e3d93"' +
       (title.length * fs * .56 > tw ? ' textLength="' + tw.toFixed(1) + '" lengthAdjust="spacingAndGlyphs"' : "") + ">" + esc(title) + "</text>";
     for (var i = 0; i < 16; i++) face += '<rect x="' + (lx + lw - (120 - i * 6.6) * k).toFixed(1) + '" y="' + (ly + lh * .2).toFixed(1) + '" width="' + ((i % 3 ? 2.2 : 4) * k).toFixed(1) + '" height="' + (lh * .6).toFixed(1) + '" fill="' + K + '"/>';
     if (zn < 0) face = '<g clip-path="url(#t2Slot)">' + face + '<rect x="560" y="592" width="800" height="100" fill="#0d0b12" opacity="' + Math.min(.7, -zn / 90).toFixed(2) + '"/></g>';
@@ -861,6 +878,7 @@
   }
   function insertTape(next) {
     if (!P) return;
+    var seq = P.seq;
     var intro = $("pIntro"); intro.hidden = false; intro.className = "p-intro";
     var it = P.it, title = it.name + (it.type === "series" ? " " + epLabel(P.vid) : "");
     if (title.length > 34) title = title.slice(0, 33) + "…";
@@ -875,11 +893,20 @@
     }
     fit();
     var timers = [], done = false, loop = null, loaded = false;
-    function at(ms, fn) { timers.push(setTimeout(function () { if (P && !done) fn(); }, reduce ? Math.min(ms, 300) : ms)); }
+    function cleanup() {
+      done = true;
+      timers.forEach(clearTimeout); timers.length = 0;
+      clearInterval(loop); loop = null;
+    }
+    function at(ms, fn) { timers.push(setTimeout(function () { if (samePlay(seq) && !done) fn(); }, reduce ? Math.min(ms, 300) : ms)); }
     function finish() {
-      if (done || !P) return; done = true;
-      timers.forEach(clearTimeout); clearInterval(loop);
+      if (done || !samePlay(seq)) return;
+      cleanup();
       P.intro = null; intro.hidden = true; intro.innerHTML = ""; next();
+    }
+    function cancel() {
+      cleanup();
+      if (samePlay(seq)) { P.intro = null; stopTape(false); }
     }
     function cls(id, c) { var e = $(id); if (e) e.setAttribute("class", c); }
     // the tape's trip into the machine: up from the bottom of the frame, a beat at the slot, then pushed home
@@ -893,13 +920,13 @@
       g.innerHTML = t2CasSVG(zn, dy, title);
       if (flap) flap.style.display = zn - T2.D < 4 ? "none" : "";
     }
-    P.intro = { skip: finish };
+    P.intro = { skip: finish, cancel: cancel };
     at(220, function () { sfx("shhk"); });
     at(1250, function () {
       var ins = $("ins"); if (ins) ins.className = "ins tape2 shot2" + (reduce ? " still" : "");
       if (reduce) return draw(1);
       var t0 = Date.now(); draw(0);
-      loop = setInterval(function () { var t = Math.min(1, (Date.now() - t0) / 1500); draw(t); if (t >= 1) clearInterval(loop); }, 83);   // on twos
+      loop = setInterval(function () { if (!samePlay(seq) || done) { clearInterval(loop); loop = null; return; } var t = Math.min(1, (Date.now() - t0) / 1500); draw(t); if (t >= 1) { clearInterval(loop); loop = null; } }, 83);   // on twos
     });
     at(2080, function () { sfx("slide"); });
     at(2780, function () {
@@ -955,9 +982,10 @@
           '</div><div class="intro-osd" style="pointer-events:none"><span>COMING ATTRACTIONS' + (ry ? " · " + ry : "") + "</span><span>OK SKIP ▶▶</span></div>";
         var t = setTimeout(done, 150000), fin = false;
         function done() { if (fin) return; fin = true; clearTimeout(t); if (P !== play) return; P.intro = null; intro.hidden = true; intro.innerHTML = ""; next(); }
+        function cancel() { fin = true; clearTimeout(t); if (P === play) { P.intro = null; stopTape(false); } }
         // the film starts the moment the trailer ends (or if YouTube won't play it), not after YouTube's end screen
         ytWatch(intro.querySelector("iframe"), { ended: done, error: done });
-        P.intro = { skip: done };
+        P.intro = { skip: done, cancel: cancel };
       }, tryOne);
     }
     tryOne();
@@ -978,7 +1006,7 @@
     var cb = {
       ready: function () { if (!mine()) return; P.ready = true; maybeStart(); },
       buffering: function (on) { if (!mine()) return; $("pCenter").innerHTML = on ? "<div>TRACKING…</div><small>Buffering</small>" : ""; },
-      playing: function () { if (!mine()) return; $("pCenter").innerHTML = ""; osd("PLAY ▶"); showBar(); if (!play.diagPlayed) { play.diagPlayed = true; diag.play(c, "playing", P.eng && P.eng.kind); if (!c.fake) noteRental(P.it); } },
+      playing: function () { if (!mine()) return; $("pCenter").innerHTML = ""; osd("PLAY ▶"); showBar(); if (!play.diagPlayed) { play.diagPlayed = true; diag.play(c, "playing", P.eng && P.eng.kind); if (!c.fake) noteRental(P.it, P.vid); } },
       audio: function (a) { if (mine()) osd("AUDIO " + trackName(a).toUpperCase(), 3000); },
       ended: function () { if (mine()) tapeEnded(); },
       error: function (msg) {
@@ -1151,7 +1179,7 @@
     if (!P || !P.eng) return;
     sfx("pclick");
     if (P.eng.paused()) { P.eng.play(); osd("PLAY ▶"); showBar(); }
-    else { P.eng.pause(); osd("PAUSE ❚❚", 600000); $("player").classList.add("bar-on"); tickPlayer(); saveLocalProgress(false); }
+    else { P.eng.pause(); osd("PAUSE ||", 600000); $("player").classList.add("bar-on"); tickPlayer(); saveLocalProgress(false); }
   }
 
   // --- player menus (a VCR on-screen menu) ---
@@ -1262,7 +1290,7 @@
     else if (P.subs.length) subtitleMenu();
     else osd(P.subsKey && P.cueLabel === "Looking…" ? "CC LOOKING…" : "NO CAPTIONS", 2500);
   }
-  function fmtOffset(ms) { ms = ms || 0; return (ms > 0 ? "+" : ms < 0 ? "−" : "") + (Math.abs(ms) / 1000).toFixed(1) + "s"; }
+  function fmtOffset(ms) { ms = ms || 0; return (ms > 0 ? "+" : ms < 0 ? "-" : "") + (Math.abs(ms) / 1000).toFixed(1) + "s"; }
   function setOffset(ms) {
     P.subOffset = ms;
     if (!prefs.subOffsets) prefs.subOffsets = {};
@@ -1273,7 +1301,7 @@
   function timingMenu(keep) {
     var idx = keep && P.menu ? P.menu.idx : 0;
     playerMenu("Timing " + fmtOffset(P.subOffset), [
-      { label: "Show subtitles earlier (−0.5s)", fn: function () { setOffset((P.subOffset || 0) - 500); timingMenu(true); } },
+      { label: "Show subtitles earlier (-0.5s)", fn: function () { setOffset((P.subOffset || 0) - 500); timingMenu(true); } },
       { label: "Show subtitles later (+0.5s)", fn: function () { setOffset((P.subOffset || 0) + 500); timingMenu(true); } },
       { label: "Earlier by 5s", fn: function () { setOffset((P.subOffset || 0) - 5000); timingMenu(true); } },
       { label: "Later by 5s", fn: function () { setOffset((P.subOffset || 0) + 5000); timingMenu(true); } },
@@ -1285,9 +1313,13 @@
   function copyMenu() {
     playerMenu("Copies", P.copies.slice(0, 25).map(function (c, i) {
       var lp = langPenalty(c), L = (c.langs || []).filter(function (x) { return x !== "multi"; });
-      var label = (i === P.idx ? "▶ " : "") + (c.fake ? "Preview tape" : [c.res === 2160 ? "4K" : c.res ? c.res + "p" : "?", c.dvOnly ? "DV only" : c.hdr ? "HDR" : "SDR", c.size ? c.size.toFixed(1) + "GB" : "", c.kind === "instant" ? "instant" : c.kind,
+      var kindLbl = c.kind === "instant" ? "instant" : c.kind === "torrent" && !prefs.server ? "torrent · needs server" : c.kind;
+      var label = (i === P.idx ? "▶ " : "") + (c.fake ? "Preview tape" : [c.res === 2160 ? "4K" : c.res ? c.res + "p" : "?", c.dvOnly ? "DV only" : c.hdr ? "HDR" : "SDR", c.size ? c.size.toFixed(1) + "GB" : "", kindLbl,
         lp === 2 ? L.map(langName).join("/") + " audio" : (c.langs || []).indexOf("multi") !== -1 ? "multi audio" : ""].filter(Boolean).join(" · "));
-      return { label: label, fn: function () { closeMenu(); var at = P.eng ? P.eng.time() : (P.lastAt || P.start || 0); P.autoTries = 0; openCopy(i, at); } };
+      return { label: label, fn: function () {
+        if (!c.fake && !copyUrl(c)) { toast("That copy is a torrent. Add your streaming server in Player settings first.", 5000); return; }
+        closeMenu(); var at = P.eng ? P.eng.time() : (P.lastAt || P.start || 0); P.autoTries = 0; openCopy(i, at);
+      } };
     }));
   }
 
@@ -1317,29 +1349,35 @@
       if (m) loadSubs(m); else P.cueLabel = "Off";
     });
   }
+  function fetchText(url, ms) {
+    var ctl = window.AbortController ? new AbortController() : null;
+    var req = fetch(url, ctl ? { signal: ctl.signal } : undefined).then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); });
+    return timeoutP(req, ms || 8000, ctl);
+  }
   function loadSubs(sb) {
     if (!P) return;
     var token = P.subsKey + "|" + sb.url;
     P.subToken = token; P.subPick = sb.url;
     P.cueLabel = langName(sb.lang) + "…";
-    var direct = fetch(sb.url).then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); });
+    var direct = fetchText(sb.url, 8000);
     var viaServer = function () {
       if (!prefs.server) throw new Error("no server");
-      return fetch(prefs.server + "/subtitles.vtt?from=" + encodeURIComponent(sb.url)).then(function (r) { return r.text(); });
+      return fetchText(prefs.server + "/subtitles.vtt?from=" + encodeURIComponent(sb.url), 8000);
     };
     direct.catch(viaServer).then(function (txt) {
       if (!P || P.subToken !== token) return;
       if (typeof txt !== "string" || txt.length > 3000000) throw new Error("too big");
       P.cues = parseSubs(txt).sort(function (a, b) { return a.s - b.s; }); P.cueLabel = langName(sb.lang) + (sb.n > 1 ? " " + sb.n : "");
       osd("CC " + langName(sb.lang).toUpperCase());
-    }).catch(function () { if (P) { P.cueLabel = "Off"; toast("Couldn't load those subtitles.", 3000); } });
+    }).catch(function () { if (!P || P.subToken !== token) return; P.cueLabel = "Off"; toast("Couldn't load those subtitles.", 3000); });
   }
   var lastCue = "";
   function renderSubs(t) {
     if (!P || !P.cues) { if (lastCue) { $("pSubs").innerHTML = ""; lastCue = ""; } return; }
-    var txt = "";
+    var active = [];
     t -= P.subOffset || 0;
-    for (var i = 0; i < P.cues.length; i++) { var c = P.cues[i]; if (t >= c.s && t <= c.e) { txt = c.t; break; } if (c.s > t) break; }
+    for (var i = 0; i < P.cues.length; i++) { var c = P.cues[i]; if (c.s > t) break; if (t >= c.s && t <= c.e) active.push(c.t); }
+    var txt = active.join("\n");
     if (txt !== lastCue) { lastCue = txt; $("pSubs").innerHTML = txt ? txt.split("\n").map(function (l) { return "<span>" + esc(l) + "</span>"; }).join("<br>") : ""; }
   }
 
@@ -1431,6 +1469,8 @@
   function tapeEnded(stoppedByYou) {
     if (!P || P.ended) return;
     P.ended = true;
+    // persist watched locally before any ending animation, so pressing BACK never loses it
+    if (P.it.type !== "series" && watched.indexOf(P.it.id) === -1) { watched.push(P.it.id); syncWatched(); save("fnv-watched", watched); }
     // a finished episode leaves the show on Continue Watching, pointing at the next one (as Stremio's own apps do)
     var upNext = P.it.type === "series" ? nextAfter(metaCache[P.it.id], P.vid) : null, upId = upNext ? upNext.id : "";
     saveLocalProgress(true, upId); syncStremio(true, upId);
@@ -1466,7 +1506,7 @@
       var c0 = r.copies.filter(function (c) { return c.fake || copyUrl(c); });
       if (!c0.length) { intro.hidden = true; return playerFail("No copies of " + epLabel(vid) + " right now."); }
       if (P.eng) { try { P.eng.close(); } catch (e) {} P.eng = null; }
-      P.vid = vid; P.copies = c0; P.idx = 0; P.cues = null; P.cueLabel = "Off"; P.watched = 0; P.autoTries = 0; P.lastAt = 0; P.start = 0; P.nextPre = false;
+      P.vid = vid; P.copies = c0; P.idx = 0; P.cues = null; P.cueLabel = "Off"; P.watched = 0; P.autoTries = 0; P.lastAt = 0; P.start = 0; P.nextPre = false; P.diagPlayed = false;
       $("pTitle").textContent = it.name + " · " + epLabel(vid);
       intro.hidden = true; intro.innerHTML = "";
       openCopy(0, 0);
@@ -1518,17 +1558,23 @@
   }
   function closePlayer() {
     if (!P) return;
-    stopPlayerLoops();
-    if (P.eng) { try { P.eng.close(); } catch (e) {} }
-    clearTimeout(P.seekT); clearTimeout(P.osdT); clearTimeout(P.barT); clearTimeout(P.endT);
-    clearInterval(P.fadeT); clearInterval(P.introIv);
+    var play = P, intro = play.intro;
+    play.intro = null;
     P = null;
+    if (intro && intro.cancel) intro.cancel();
+    stopPlayerLoops();
+    if (play.eng) { try { play.eng.close(); } catch (e) {} }
+    clearTimeout(play.seekT); clearTimeout(play.osdT); clearTimeout(play.barT); clearTimeout(play.endT);
+    clearInterval(play.fadeT); clearInterval(play.introIv);
     var pl = $("player"); pl.hidden = true; pl.classList.remove("bar-on", "vhs", "av", "sleeping");
     document.body.classList.remove("av-active");
+    if (typeof UI === "object" && UI.screenPaused) UI.screenPaused(false);
     document.documentElement.style.background = ""; document.body.style.background = "";
     $("pIntro").hidden = true; $("pIntro").innerHTML = ""; $("pMenu").hidden = true; $("pSubs").innerHTML = ""; lastCue = "";
-    lastInput = Date.now(); tvCurrent = null;
+    lastInput = Date.now();
     if (prefs.sound && !sleepHold) startHum(true);
+    if (typeof storeMusic === "function") storeMusic();
+    if (typeof updateClockState === "function") updateClockState();
   }
 
   // --- the remote while a tape is playing ---
@@ -1558,7 +1604,7 @@
     else if (k === KEY.RIGHT) queueSeek(30000);
     else if (k === MEDIA.REW) queueSeek(-60000);
     else if (k === MEDIA.FF) queueSeek(60000);
-    else if (k === KEY.UP) { showBar(); osd(P.eng.paused() ? "PAUSE ❚❚" : "PLAY ▶"); }
+    else if (k === KEY.UP) { showBar(); osd(P.eng.paused() ? "PAUSE ||" : "PLAY ▶"); }
     else if (k === KEY.DOWN) optionsMenu();
     else if (k === KEY.CAPTION) toggleCaptions();
     else if (k === KEY.INFO) playbackInfo();

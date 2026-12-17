@@ -47,7 +47,7 @@
   function fromLibrary(li) {
     var st = li.state || {};
     return {
-      id: li._id, type: li.type, name: li.name || "Untitled", poster: li.poster || "",
+      id: li._id, type: li.type, name: li.name || "Untitled", poster: webUrl(li.poster),
       year: parseInt(li.year, 10) || 0, genres: [],
       progress: st.duration > 0 ? st.timeOffset / st.duration : 0,
       videoId: (li.type === "series" && st.video_id) ? st.video_id : "",
@@ -84,7 +84,7 @@
     loadLibrary().then(function () {
       if (P) return;
       tagSpecial(); setTimeout(saveSnapshot, 0);
-      if (!modal) { renderSigns(); redrawShelves(); clampFocus(); if (!landingOn && !demoOn) applyFocus(true); }
+      if (!modal) { renderSigns(); redrawShelves(); clampFocus(); if (!demoOn) applyFocus(true); }
     }, function (e) { diag.err("Couldn't refresh Continue Watching", e); });
   }
   function catalogUsable(c) {
@@ -189,22 +189,26 @@
 
   var linkPoll = null, linkExpiry = 0;
   function stopLinkPoll() { clearInterval(linkPoll); linkPoll = null; }
-  function accountPanel() {
+  function accountPanel(onBack) {
+    var backFn = onBack || function () { frontDesk(0); };
     if (account) {
-      openModal('<div class="panel"><div class="clerk-head"><div class="clerk-face" aria-hidden="true">✓</div><p>You\'re signed in to Stremio.' +
+      openModal('<div class="panel"><div class="clerk-head"><div class="clerk-face" aria-hidden="true">OK</div><p>You\'re signed in to Stremio.' +
         (accountInfo ? "<br>" + esc(accountInfo) : "") + '</p></div><div class="actions">' +
         '<button class="btn primary" data-m="refresh">Refresh my shelves</button>' +
         '<button class="btn" data-m="signout">Sign out</button>' +
-        '<button class="btn" data-m="close">Back to the store</button></div></div>');
+        '<button class="btn" data-m="close">Back to the store</button></div></div>', backFn);
+      modal.backFn = backFn;
       return;
     }
-    linkSignIn();
+    linkSignIn(backFn);
   }
-  function linkSignIn() {
+  function linkSignIn(onBack) {
+    var backFn = onBack || function () { frontDesk(0); };
     stopLinkPoll();
     openModal('<div class="panel"><div class="clerk-head"><div class="clerk-face" aria-hidden="true">?</div><p>Sign in to Stremio to stock your own shelves.</p></div>' +
       '<p class="note" id="linkMsg">Getting a sign-in code…</p><div class="actions">' +
-      '<button class="btn" data-m="email">Use email and password</button><button class="btn" data-m="close">Not now</button></div></div>');
+      '<button class="btn" data-m="email">Use email and password</button><button class="btn" data-m="close">Not now</button></div></div>', backFn);
+    modal.backFn = backFn;
     var view = modal && modal.seq;
     timeoutP(getJSON(LINK + "create?type=Create", 8000), 9000).then(function (j) {
       var r = j.result || j;
@@ -212,13 +216,14 @@
       if (!sameView(view)) return;
       var link = r.link || ("https://link.stremio.com/" + r.code);
       linkExpiry = Date.now() + 290000;
-      var qr = r.qrcode || ("https://link.stremio.com/qr?data=" + encodeURIComponent(link));
+      var qr = webUrl(r.qrcode) || ("https://link.stremio.com/qr?data=" + encodeURIComponent(link));
       openModal('<div class="panel"><div class="link-code"><div class="code">' + esc(r.code) + '</div><img alt="QR code to sign in" src="' + esc(qr) + '" onerror="this.parentNode.removeChild(this)"></div>' +
         '<ol class="steps"><li>On your phone, scan the code or go to <b>link.stremio.com</b></li><li>Sign in to Stremio if it asks</li><li>Enter <b>' + esc(r.code) + '</b>. This screen updates by itself.</li></ol>' +
         '<p class="note" id="linkMsg">Waiting for you… the code lasts 5 minutes.</p><div class="actions">' +
-        '<button class="btn" data-m="email">Use email and password</button><button class="btn" data-m="close">Not now</button></div></div>');
+        '<button class="btn" data-m="email">Use email and password</button><button class="btn" data-m="close">Not now</button></div></div>', backFn);
+      modal.backFn = backFn;
       linkPoll = setInterval(function () {
-        if (Date.now() > linkExpiry) { stopLinkPoll(); linkSignIn(); return; }
+        if (Date.now() > linkExpiry) { stopLinkPoll(); linkSignIn(backFn); return; }
         var poll = linkPoll;
         getJSON(LINK + "read?type=Read&code=" + encodeURIComponent(r.code), 6000).then(function (rj) {
           if (!linkPoll || linkPoll !== poll || !rj || !rj.result || !rj.result.authKey) return;
@@ -239,24 +244,36 @@
       saveAccount(k); sfx("chime"); closeModal(); refreshAccount(true).then(welcomeCard);
     });
   }
-  function emailSignIn() {
+  var emailLoginBusy = false;
+  function emailSignIn(onBack) {
+    var backFn = onBack || function () { frontDesk(0); };
+    emailLoginBusy = false;
     stopLinkPoll();
     openModal('<div class="panel"><div class="clerk-head"><div class="clerk-face" aria-hidden="true">@</div><p>Sign in with your Stremio email and password.</p></div>' +
       '<input class="field" id="fnvEmail" data-m="input" type="email" autocomplete="username" placeholder="Email">' +
       '<input class="field" id="fnvPass" data-m="input" type="password" autocomplete="current-password" placeholder="Password">' +
       '<p class="err" id="loginErr"></p><div class="actions">' +
       '<button class="btn primary" data-m="login">Sign in</button><button class="btn" data-m="relink">Use a code instead</button><button class="btn" data-m="close">Not now</button></div>' +
-      '<p class="note">Your password goes straight to Stremio. Only the sign-in key is kept on this TV.</p></div>');
+      '<p class="note">Your password goes straight to Stremio. Only the sign-in key is kept on this TV.</p></div>', backFn);
+    modal.backFn = backFn;
   }
   function doEmailLogin() {
+    if (emailLoginBusy) return;
     var email = ($("fnvEmail").value || "").trim(), pass = $("fnvPass").value || "", err = $("loginErr");
     if (!email || !pass) { err.textContent = "Enter both your email and password."; return; }
+    var view = modal && modal.seq;
+    emailLoginBusy = true;
     err.textContent = "Signing in…";
     api("login", { type: "Login", email: email, password: pass, facebook: false }).then(function (r) {
+      emailLoginBusy = false;
+      if (!sameView(view)) return;
       if (!r || !r.authKey) throw new Error("Stremio didn't send a sign-in key.");
       saveAccount(r.authKey); sfx("chime"); closeModal(); refreshAccount(true).then(welcomeCard);
     }).catch(function (e) {
-      err.textContent = /fetch|network|load/i.test(e.message) ? "Couldn't reach Stremio from here. Try it on the TV." : e.message;
+      emailLoginBusy = false;
+      if (!sameView(view)) return;
+      var er = $("loginErr");
+      if (er) er.textContent = /fetch|network|load/i.test(e.message) ? "Couldn't reach Stremio from here. Try it on the TV." : e.message;
     });
   }
   function signOut() {
@@ -276,7 +293,6 @@
 
   // ---------- seasonal displays, blind dates ----------
   function dayShuffle(list) { return list.map(function (it) { return { it: it, k: daily(hash(it.id) % 99991) }; }).sort(function (a, b) { return a.k - b.k; }).map(function (x) { return x.it; }); }
-  function shuffled2(list) { var a = list.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
   var holds = store("fnv-holds", [], function (l) {
     return l.filter(function (h) { return isObj(h) && typeof h.id === "string" && h.id && typeof h.name === "string" && numIn(h.t, 0, 1e13); }).slice(0, 80);
   });
@@ -336,10 +352,15 @@
     }
     refreshHoldMarks();
     if (!quiet) { sfx("close"); toast("Back on the shelf", 2200); }
-    if (aisle === "hold" && !aisleList("hold").length) aisle = "new";
-    renderSigns(); setTimeout(saveSnapshot, 0);
+    var wasHold = aisle === "hold";
+    if (wasHold && !aisleList("hold").length) { aisle = "new"; if (modal) lastStoreFocus = null; }
+    renderSigns();
+    if (wasHold) { renderShelves(); rebuildRows(); if (!modal) { clampFocus(); applyFocus(true); } }
+    setTimeout(saveSnapshot, 0);
   }
   function tagSpecial() {
+    season = activeSeason();
+    syncSeasonLabel();
     applyHolds();
     items.forEach(function (it) { it.aisles = it.aisles.filter(function (a) { return a !== "season" && a !== "blind"; }); });
     if (season) {
@@ -358,14 +379,33 @@
   }
   function updateSeasonDecor() {
     var root = document.documentElement;
-    if (season) { root.style.setProperty("--season-1", season.c1); root.style.setProperty("--season-2", season.c2); }
+    if (season) {
+      root.style.setProperty("--season-1", season.c1);
+      root.style.setProperty("--season-2", season.c2);
+      $("banner").style.background = season.c2;
+      $("banner").style.borderColor = season.c1;
+    } else {
+      root.style.removeProperty("--season-1");
+      root.style.removeProperty("--season-2");
+      $("banner").style.background = "";
+      $("banner").style.borderColor = "";
+    }
     $("bunting").hidden = !season;
-    if (season) { $("banner").style.background = season.c2; $("banner").style.borderColor = season.c1; }
     setBanner();
     var st = $("standee"), top = season && aisleList("season")[0];
     if (!top) { st.hidden = true; return; }
     st.hidden = false;
     st.innerHTML = '<div class="sh">' + esc(season.standee) + '</div><div class="sp">' + coverHTML(top) + '</div><div class="base"></div>';
+  }
+  function applyDecorations() {
+    season = activeSeason();
+    syncSeasonLabel();
+    tagSpecial();
+    if (aisle === "season" && !season) aisle = "new";
+    renderSigns();
+    redrawShelves();
+    clampFocus();
+    if (!modal) applyFocus(true);
   }
   function blindView(it) {
     sfx("rustle");
@@ -379,6 +419,7 @@
       '<button class="btn" data-m="rent" data-id="' + esc(it.id) + '">Rent it unseen</button>' +
       '<button class="btn" data-m="close">Put it back</button></div>' +
       '<div class="blind-note">' + clerkHead(shiftNow() === "night" ? "Don't peek. Not knowing is the whole point." : "Wrapped it myself, mate. Trust me on this one.") + "</div></div></div></div>", putBack);
+    modal.view = "blind";
     liftFrom($("blindBox"));
   }
 
@@ -407,7 +448,7 @@
       [["First up", best.a], ["Then", best.b]].map(function (p) {
         return '<button class="pick" data-m="open" data-id="' + esc(p[1].id) + '"><span class="why">' + p[0] + '</span><span class="pt">' + esc(p[1].name) +
           '</span><span class="pn">' + esc([p[1].year, (p[1].genres || [])[0]].filter(Boolean).join(" · ")) + "</span></button>";
-      }).join("") + '</div><div class="actions"><button class="btn" data-m="double">Another pair</button><button class="btn" data-m="close">Back to the store</button></div></div>');
+      }).join("") + '</div><div class="actions"><button class="btn" data-m="double">Another pair</button><button class="btn" data-m="close">Back to the store</button></div></div>', function () { clerk(); });
   }
 
   // ---------- search at the counter ----------
@@ -476,7 +517,9 @@
     return out;
   });
   if (!isObj(stats.rented)) stats = { rented: {}, genres: {}, ms: 0 };
-  function noteRental(it) {
+  function noteRental(it, vid) {
+    var ep = it.type === "series" ? epLabel(vid || it.videoId) : "";
+    WORLD.log("rent", it.name + (ep ? " " + ep : ""));
     var y = String(new Date().getFullYear()), g = (it.genres || [])[0] || (it.type === "series" ? "Television" : "");
     stats.rented[y] = (stats.rented[y] || 0) + 1;
     if (g) stats.genres[g] = (stats.genres[g] || 0) + 1;
@@ -508,9 +551,10 @@
       '<button class="btn" data-m="toggle-sound">Store sounds: ' + (!prefs.sound ? "Off" : prefs.quiet ? "Quiet" : "On") + "</button>" +
       '<button class="btn" data-m="toggle-calm">Atmosphere: ' + ({ full: "Full", calm: "Calm · no flashing or flicker", light: "Light · fastest, mostly still" })[prefs.atmos] + "</button>" +
       '<button class="btn" data-m="outside">Outside: weather &amp; decorations</button>' +
-      '<button class="btn" data-m="toggle-outside">Front door: ' + ({ sunset: "Always sunset", clock: "Follows the clock", skip: "Skip it" }[prefs.outside || "sunset"]) + "</button>" +
+      '<button class="btn" data-m="toggle-time">Time on the strip: ' + { clock: "Real clock", dusk: "Always dusk", night: "Always night" }[prefs.time || "clock"] + "</button>" +
       '<button class="btn" data-m="office">Staff only: back office</button>' +
       '<button class="btn primary full" data-m="close">Back to the store</button></div></div>');
+    modal.view = "desk";
     if (idx) { modal.idx = Math.min(idx, modal.els.length - 1); modalFocus(true); }
   }
   // the back office: the TV, the player, the clerks' lists, and the tools for when something's wrong
@@ -537,7 +581,14 @@
   function storageUse() {
     try {
       var n = 0, big = [];
-      for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if(k.indexOf("lr2-")!==0)continue; var v = localStorage.getItem(k.slice(4)) || ""; n += (k.length + v.length) * 2; if (v.length > 50000) big.push(k.replace("fnv-", "") + " " + Math.round(v.length * 2 / 1024) + " KB"); }
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (!k || k.indexOf("lr2-") !== 0) continue;
+        var clean = k.indexOf("lr2-") === 0 ? k.slice(4) : k;
+        var v = localStorage.getItem(clean) || "";
+        n += (k.length + v.length) * 2;
+        if (v.length > 50000) big.push(clean.replace("fnv-", "") + " " + Math.round(v.length * 2 / 1024) + " KB");
+      }
       return Math.round(n / 1024) + " KB in use" + (big.length ? " (" + big.join(", ") + ")" : "");
     } catch (e) { return "can't tell"; }
   }
@@ -545,11 +596,11 @@
     var ca = diag.catalog, ac = diag.account, lp = diag.lastPlay, ls = diag.lastSearch;
     var rows = [
       ["Version", APP_VERSION + " · " + (window.tizen ? "Tizen" : "browser") + " · up " + ago(diag.started).replace(" ago", "")],
-      ["Right now", landingOn ? "Outside" : P ? "Playing a tape" : modal ? "At a panel" : "In the aisles"],
+      ["Right now", P ? "Playing a tape" : modal ? "At a panel" : atDoor ? "In the foyer" : "In the aisles"],
       ["Shelves", (onSample ? "sample shelf" : live ? "live" : "last time's") + " · " + items.length + " tapes · aisle " + ((allAisles().filter(function (a) { return a.key === aisle; })[0] || {}).label || aisle)],
       ["Catalog", !ca ? "still checking" : ca.ok ? "answering (" + ago(ca.t) + ")" : "didn't answer (" + ago(ca.t) + ")"],
       ["Stremio account", !account ? "not signed in" : !ac ? "signed in · loading" : ac.ok ? "signed in · " + ac.info : "signed in · didn't load (" + ago(ac.t) + ")"],
-      ["Add-ons", installedAddons.length ? installedAddons.map(function (ad) { var n = diag.clean((ad.manifest && ad.manifest.name) || "Add-on"), f = diag.addons[n]; return n + (f ? " ✗ " + f.what + " " + ago(f.t) : " ✓"); }).join(" · ") : "none loaded"],
+      ["Add-ons", installedAddons.length ? installedAddons.map(function (ad) { var n = diag.clean((ad.manifest && ad.manifest.name) || "Add-on"), f = diag.addons[n]; return n + (f ? " × " + f.what + " " + ago(f.t) : " ●"); }).join(" · ") : "none loaded"],
       ["Last copy search", ls ? ls.n + " copies from " + (ls.total - ls.failed.length) + " of " + ls.total + " add-ons" + (ls.failed.length ? " · no answer: " + ls.failed.join(", ") : "") + " (" + ago(ls.t) + ")" : "none yet"],
       ["Last tape", lp ? lp.result + " · " + lp.copy + (lp.engine ? " · " + lp.engine + " player" : "") + " (" + ago(lp.t) + ")" : "none yet"],
       ["Streaming server", prefs.server ? (lanHost((parseUrl(prefs.server) || {}).hostname) ? "set (home network)" : "set") : "not set"],
@@ -563,40 +614,49 @@
       '<h4 class="diag-h">Recent problems</h4><ol class="diag-errs">' + errs + "</ol>" +
       '<div class="actions"><button class="btn" data-m="diag">Refresh</button><button class="btn" data-m="office">Back to the back office</button></div></div>', function () { backOffice(0); });
   }
+  // Pell Lake's sky: the town's own weather (default), your real local weather, or one kind pinned; and its clock
   function outsidePanel(idx) {
     var typed = $("wxPlace") && modal && modal.view === "outside" ? $("wxPlace").value : null;
-    var m = prefs.wxMode || "live", p = prefs.wxPlace, where = p ? p.name + (p.admin ? ", " + p.admin : "") : "";
-    var now = m !== "live" ? "The weather outside is set to " + WX_WORDS[m] + ", whatever it's really doing." :
-      !p ? "I'll show the real weather once I know your suburb." :
-      wxNow && wxNow.key === placeKey(p) ? "Right now in " + esc(where) + ": " + WX_WORDS[codeKind(wxNow.code, wxNow.precip)] + "." : "Checking the weather in " + esc(where) + "…";
-    var deco = prefs.deco || "auto", dk = decoKind();
-    var decoLabel = deco === "auto" ? "Automatic" + (dk === "halloween" ? " (Halloween now)" : dk === "xmas" ? " (Christmas now)" : "") :
-      { halloween: "Always Halloween", xmas: "Always Christmas", none: "None" }[deco];
-    var wxLabel = m === "live" ? "Live" + (p ? " · " + esc(p.name) : "") : { clear: "Always clear", drizzle: "Always drizzly", rain: "Always raining", storm: "Always stormy", fog: "Always foggy", snow: "Always snowing" }[m];
-    openModal('<div class="panel" role="dialog" aria-label="Outside"><div class="clerk-head"><div class="clerk-face" aria-hidden="true">☂</div><p>' + now + "</p></div>" +
-      '<div class="desk-side"><label for="wxPlace">Your suburb or town (for live weather)</label>' +
-      '<input class="field" id="wxPlace" data-m="input" data-submit="wxsave" value="' + esc(p && !p.auto ? p.name : "") + '" maxlength="40" placeholder="' + esc(p ? p.name : "e.g. Brunswick") + '">' +
-      '<div class="actions"><button class="btn primary" data-m="wxsave">Save suburb</button></div></div>' +
+    var m = prefs.sky || "town", p = prefs.wxPlace, where = p ? p.name + (p.admin ? ", " + p.admin : "") : "";
+    var st = WORLD.stamp(), wx = wxStored();
+    var now = m === "town" ? "Pell Lake, " + st.time.toLowerCase() + ": " + wxWord(WORLD.weather()) + ". It keeps its own weather." :
+      m !== "live" ? "Pell Lake is set to " + wxWord(m) + ", whatever it's really doing." :
+      !p ? "I'll show your real weather once I know your town." :
+      wx && wx.key === placeKey(p) ? "Right now in " + esc(where) + ": " + wxWord(WORLD.codeKind(wx.code)) + "." : "Checking the weather in " + esc(where) + "…";
+    var deco = prefs.deco || "auto";
+    if (deco === "xmas") deco = "holiday";
+    if (deco === "none") deco = "off";
+    var curS = activeSeason();
+    var decoLabel = deco === "auto"
+      ? "Automatic" + (curS ? " (" + curS.aisle + " now)" : "")
+      : ({ off: "Off", halloween: "Halloween Horror", holiday: "Holiday Hits", winter: "Winter Warmers", summer: "Lake Summer", date: "Date Night" }[deco] || "Automatic");
+    var wxLabel = m === "town" ? "Pell Lake's own" : m === "live" ? "Your real weather" + (p ? " · " + esc(p.name) : "") :
+      { clear: "Always clear", fog: "Always foggy", drizzle: "Always drizzly", rain: "Always raining", snow: "Always snowing", storm: "Always stormy" }[m];
+    openModal('<div class="panel" role="dialog" aria-label="Outside"><div class="clerk-head"><div class="clerk-face" aria-hidden="true">·</div><p>' + now + "</p></div>" +
+      (m === "live" ? '<div class="desk-side"><label for="wxPlace">Your suburb or town (for your real weather)</label>' +
+      '<input class="field" id="wxPlace" data-m="input" data-submit="wxsave" value="' + esc(p && !p.auto ? p.name : "") + '" maxlength="40" placeholder="' + esc(p ? p.name : "e.g. Marquette, MI") + '">' +
+      '<div class="actions"><button class="btn primary" data-m="wxsave">Save town</button></div></div>' : "") +
       '<div class="actions">' +
       '<button class="btn" data-m="wx-mode">Weather: ' + wxLabel + "</button>" +
-      '<button class="btn" data-m="deco-mode">Decorations: ' + decoLabel + "</button>" +
-      '<button class="btn" data-m="door-mode">Front door: ' + ({ sunset: "Always sunset", clock: "Follows the clock", skip: "Skip it" }[prefs.outside || "sunset"]) + "</button>" +
-      '<button class="btn primary" data-m="golook">Go outside and look</button>' +
+      '<button class="btn" data-m="time-mode">Time on the strip: ' + { clock: "Real clock", dusk: "Always dusk", night: "Always night" }[prefs.time || "clock"] + "</button>" +
+      '<button class="btn" data-m="deco-mode">Decorations: ' + esc(decoLabel) + "</button>" +
+      '<button class="btn primary" data-m="golook">Step outside and look</button>' +
       '<button class="btn" data-m="desk">Back to the front desk</button></div>' +
-      '<p class="note">Live weather comes from Open-Meteo, a free service. It checks every 20 minutes while you\'re outside.</p></div>');
+      (m === "live" ? '<p class="note">Real weather comes from Open-Meteo, a free service, and is checked every 20 minutes.</p>' : "") + "</div>", function () { frontDesk(0); });
     modal.view = "outside";
     if (typed !== null && $("wxPlace")) $("wxPlace").value = typed;
     if (idx) { modal.idx = Math.min(idx, modal.els.length - 1); modalFocus(true); }
   }
   function saveWxPlace() {
     var v = ($("wxPlace").value || "").trim();
-    if (!v) { delete prefs.wxPlace; save("fnv-prefs", prefs); wxNow = null; refreshWeather(true); return outsidePanel(0); }
+    if (!v) { delete prefs.wxPlace; save("fnv-prefs", prefs); clearWxCache(); refreshWeather(true); if (typeof syncWorldVisuals === "function") syncWorldVisuals(); return outsidePanel(0); }
     toast("Looking up " + v + "…");
     geocode(v).then(function (pl) {
       if (!pl) { toast("Couldn't find " + v + ". Try a nearby town."); return; }
-      prefs.wxPlace = pl; prefs.wxMode = "live"; save("fnv-prefs", prefs); wxNow = null;
+      prefs.wxPlace = pl; prefs.sky = "live"; save("fnv-prefs", prefs); clearWxCache();
       toast("Weather set to " + pl.name + (pl.admin ? ", " + pl.admin : ""));
       refreshWeather(true);
+      if (typeof syncWorldVisuals === "function") syncWorldVisuals();
       if (modal && modal.view === "outside") outsidePanel(0);
     }, function () { toast("Couldn't reach the weather service just now."); });
   }
@@ -605,17 +665,21 @@
       (staffOn() ? "Staff Picks is stocked from Letterboxd's popular list through your Stremboxd addon." :
         "Staff Picks fills itself from Letterboxd's popular films. To switch it on:") + "</p></div>" +
       (staffOn() ? "" : '<ol class="steps"><li>On your phone or computer, go to <b>stremboxd.com/configure</b></li><li>Enter your Letterboxd username (no login needed) and turn on the <b>Popular</b> catalog</li><li>Install it into Stremio, then come back here and choose <b>Stremio</b> then <b>Refresh my shelves</b></li></ol>') +
-      '<div class="actions"><button class="btn" data-m="office">Back to the back office</button></div></div>');
+      '<div class="actions"><button class="btn" data-m="office">Back to the back office</button></div></div>', function () { backOffice(0); });
   }
   function resetAsk() {
     openModal('<div class="panel" role="dialog" aria-label="Reset this TV"><div class="clerk-head"><div class="clerk-face" aria-hidden="true">!</div><p>Reset this TV? This signs out of Stremio and clears the store name, your settings, the return slot and saved places on this TV. ' +
       "Your Stremio library and watch progress are safe in your account.</p></div>" +
-      '<div class="actions"><button class="btn" data-m="office">Keep everything</button><button class="btn primary" data-m="resetyes">Yes, reset this TV</button></div></div>');
+      '<div class="actions"><button class="btn" data-m="office">Keep everything</button><button class="btn primary" data-m="resetyes">Yes, reset this TV</button></div></div>', function () { backOffice(0); });
   }
   function resetTV() {
     try {
-      Object.keys(localStorage).filter(function (k) { return k.indexOf("fnv-") === 0 && ["fnv-store-cache", "fnv-good", "fnv-bad-ref", "fnv-boot-pending", "fnv-boot-fails"].indexOf(k) === -1 /* the loader's copy of this page and its release notes */; })
-        .forEach(function (k) { localStorage.removeItem(k); });
+      // Keys on disk carry the build's "lr2-" prefix (see isolated() in build.py), and getItem/setItem/removeItem add it
+      // for us, so list the real keys, keep this app's store keys, and hand removeItem the bare name.
+      var mine = [];
+      for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && (k.indexOf("lr2-fnv-") === 0 || k === "lr2-lr-night")) mine.push(k.slice(4)); }
+      mine.forEach(function (k) { localStorage.removeItem(k); });
+      localStorage.removeItem("lr-night");
     } catch (e) {}
     toast("Resetting…", 2000);
     setTimeout(function () { location.reload(); }, 600);
@@ -624,8 +688,8 @@
     var sn = ($("storeName").value || "").trim(), mn = ($("memberName").value || "").trim();
     prefs.storeName = sn || "Friday Night Video"; prefs.memberName = mn;
     save("fnv-prefs", prefs); applyStoreName(); updateCounter(); sfx("chime");
+    if (typeof syncWorldVisuals === "function") syncWorldVisuals();
     redrawShelves(); clampFocus();
-    if ($("oSvg")) updateLanding();
     frontDesk(0); toast("Welcome to " + prefs.storeName + "!");
   }
   function welcomeCard() {
@@ -641,16 +705,18 @@
       { id: "c2", label: "Stremio sign-in server" },
       { id: "c3", label: "Poster and backdrop images" },
       { id: "c4", label: "Handing titles to the Stremio app" },
-      { id: "c5", label: "Trailers on the CRT" },
+      { id: "c5", label: "Trailers" },
       { id: "c6", label: "Built-in player" },
       { id: "c7", label: "Streaming server for torrents" }
     ];
-    openModal('<div class="panel" role="dialog" aria-label="Test my setup"><div class="clerk-head"><div class="clerk-face" aria-hidden="true">✓</div><p>Checking the store. This takes a few seconds.</p></div><ul class="checks">' +
+    openModal('<div class="panel" role="dialog" aria-label="Test my setup"><div class="clerk-head"><div class="clerk-face" aria-hidden="true">OK</div><p>Checking the store. This takes a few seconds.</p></div><ul class="checks">' +
       rows.map(function (r) { return '<li id="' + r.id + '"><span class="mark wait">…</span><span><b>' + esc(r.label) + '</b><br><span class="d">Checking…</span></span></li>'; }).join("") +
-      '</ul><div class="actions"><button class="btn" data-m="checks">Run again</button><button class="btn" data-m="office">Back to the back office</button></div></div>');
+      '</ul><div class="actions"><button class="btn" data-m="checks">Run again</button><button class="btn" data-m="office">Back to the back office</button></div></div>', function () { backOffice(0); });
+    var view = modal.seq;
     function set(id, state, text) {
+      if (!sameView(view)) return;
       var li = $(id); if (!li) return;
-      var m = li.querySelector(".mark"); m.className = "mark " + state; m.textContent = state === "ok" ? "✓" : state === "bad" ? "✗" : "–";
+      var m = li.querySelector(".mark"); m.className = "mark " + state; m.textContent = state === "ok" ? "●" : state === "bad" ? "×" : "-";
       li.querySelector(".d").textContent = text;
     }
     getJSON(CINEMETA + "/catalog/movie/top.json", 7000).then(function () { set("c1", "ok", "Reachable. Aisles stock themselves live."); },
@@ -669,7 +735,7 @@
     if (!prefs.server) set("c7", "skip", "Not set up. Only needed for plain torrents, not cached Real-Debrid copies.");
     else timeoutP(fetch(prefs.server + "/settings").then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); }), 6000)
       .then(function () { set("c7", "ok", "Reachable at " + prefs.server + "."); }, function (e) { set("c7", "bad", "Can't reach " + prefs.server + " (" + e.message + "). Is Stremio running on that computer?"); });
-    set("c5", "skip", "Can't be checked automatically. Stop on a tape for 3 seconds: if the CRT shows a YouTube error, switch the CRT to stills here.");
+    set("c5", "skip", "Can't be checked automatically. Pick up a tape and choose Watch the trailer to test YouTube playback.");
   }
 
   // ---------- lighting, closing time, announcements ----------
@@ -681,30 +747,36 @@
   var announced = {};
   var wasNight = null, wasClosed = null, lastShift = null;
   function updateLighting() {
-    var d = new Date(), h = d.getHours(), m = d.getMinutes(), night = h >= 22 || h < 6, closed = h < 6;
+    var d = new Date(), h = d.getHours(), m = d.getMinutes();
+    var mode = typeof WORLD === "object" && WORLD.mode ? WORLD.mode() : (h >= 22 || h < 6 ? "night" : "day");
+    var pinned = !!(prefs.time && prefs.time !== "clock");
+    var night = mode === "night";
+    var dusk = mode === "sunset" || mode === "golden";
+    var closed = !pinned && night && h < 6;
     document.body.classList.toggle("night", night);
-    // lights go down while you're here: one clunk at 10pm, three at closing
+    document.body.classList.toggle("dusk", dusk);
+    // lights go down while you're here: one clunk at nightfall, three at closing
     if (wasNight === false && night && !closed) lightsClunk(0.7);
     if (wasClosed === false && closed) {
       [0, 750, 1500].forEach(function (ms, i) { setTimeout(function () { document.body.classList.add("lo" + (i + 1)); lightsClunk([0.6, 0.5, 0.4][i]); }, ms); });
     } else if (wasClosed === null && closed) document.body.classList.add("lo1", "lo2", "lo3");
     if (!closed) document.body.classList.remove("lo1", "lo2", "lo3");
+    if (hum && !closed) { hum.level = lightLevel(); updateHumLevel(); }
     wasNight = night; wasClosed = closed;
     var sh = shiftNow();
-    if (lastShift && sh !== lastShift && !P) {
+    if (lastShift && sh !== lastShift && !P && !pinned) {
       sfx("shiftbell");
       toast(sh === "night" ? "Dave's knocked off. Gus has the counter for the night shift." : "Morning! Dave's back on the counter.", 6000);
     }
     if (!P) lastShift = sh;
-    // keep the weather fresh while you browse, and let the roof hear it
+    // keep the weather fresh while you browse
     refreshWeather();
-    if (hum && !P && !landingOn && hum.wx !== wxKind()) { stopHum(); startHum(true); }
     var day = d.toDateString();
-    if (h === 23 && m >= 45 && !announced["close" + day]) {
+    if (!pinned && h === 23 && m >= 45 && !announced["close" + day]) {
       announced["close" + day] = 1; sfx("chime");
       toast("Attention " + prefs.storeName + " shoppers: we close in 15 minutes. Please bring your selections to the counter.", 9000);
     }
-    if (h === 0 && m < 5 && !announced["shut" + day]) {
+    if (!pinned && h === 0 && m < 5 && !announced["shut" + day]) {
       announced["shut" + day] = 1; sfx("chime");
       toast("We're closed. Lights are down, but you're welcome to stay as long as you like.", 9000);
     }
@@ -715,12 +787,13 @@
   var IDLE_MS = 180000;
   var DEMO_MAX_MS = 30 * 60000, demoStart = 0;
   function startDemo() {
+    if (atDoor) return;
     demoOn = true; demoStart = Date.now();
     var d = $("demo"); d.hidden = false;
     d.innerHTML = '<div class="crt"><div class="screen"><div class="tv-still" id="dStill"></div><div class="tv-frame" id="dFrame"></div>' +
       '<div class="tv-card" id="dCard"></div><div class="scan"></div><div class="tv-osd"><span>PLAY ▶</span><span>' + esc(prefs.storeName.toUpperCase()) + '</span></div></div>' +
       '<div class="crt-base"><span class="brand">VIDEOVISION</span><span class="led"></span></div></div><div class="demo-hint">Press any button to come back in</div>';
-    $("tvFrame").innerHTML = "";
+    if (typeof updateClockState === "function") updateClockState();
     demoNext();
   }
   function demoNext() {
@@ -754,7 +827,9 @@
   function stopDemo() {
     demoOn = false; demoSeq++; clearTimeout(demoT); clearTimeout(demoTrailerT);
     var d = $("demo"); d.hidden = true; d.innerHTML = "";
-    lastInput = Date.now(); tvCurrent = null; applyFocus(true);
+    pruneYtFrames();
+    lastInput = Date.now(); applyFocus(true);
+    if (typeof updateClockState === "function") updateClockState();
   }
   function noteInput(e) {
     lastInput = Date.now(); sleepHold = false;
@@ -766,7 +841,7 @@
   var lastLightAt = Date.now();
   setInterval(function () {
     var now = Date.now();
-    if (!demoOn && !modal && !P && !landingOn && !sleepHold && now - lastInput > IDLE_MS) startDemo();
+    if (!demoOn && !modal && !P && !atDoor && !trailerView && !sleepHold && now - lastInput > IDLE_MS) startDemo();
     if (P) return;
     if (now - lastLightAt >= 30000) { lastLightAt = now; updateLighting(); }
   }, 5000);

@@ -1,5 +1,3 @@
-  "use strict";
-
   // ---------- Sample shelf (used when the live Stremio catalog can't be reached) ----------
   // id, title, year, genres, minutes, director, cast, blurb
   var SAMPLE = [
@@ -54,21 +52,36 @@
     ["tt0096697","The Simpsons",1989,["Animation","Comedy"],22,"Matt Groening","Dan Castellaneta, Julie Kavner, Nancy Cartwright","A working-class family in Springfield gets into a new kind of trouble every week."],
     ["tt0118276","Buffy the Vampire Slayer",1997,["Action","Horror"],44,"Joss Whedon","Sarah Michelle Gellar, Alyson Hannigan","A high schooler balances homework with being the one girl destined to fight vampires."]
   ];
+  var LAKE_SUMMER = {
+    aisle: "Lake Summer", c1: "#c96a34", c2: "#24495e",
+    banner: "<b>LATE</b><span>LAKE<br>SUMMER</span><em>warm nights, big screens</em>", standee: "Summer night pick",
+    match: function (it) { var g = it.genres || []; return g.indexOf("Action") !== -1 || g.indexOf("Adventure") !== -1; }
+  };
   var SEASONS = {
+    0: { aisle: "Winter Warmers", c1: "#2d5a7b", c2: "#162a3d", banner: "<b>STAY IN</b><span>WINTER<br>WARMERS</span><em>snow outside, tapes inside</em>", standee: "Cosy winter pick",
+         match: function (it) { var g = it.genres || []; return g.indexOf("Drama") !== -1 || g.indexOf("Family") !== -1 || g.indexOf("Comedy") !== -1 || g.indexOf("Thriller") !== -1; } },
+    1: { aisle: "Date Night", c1: "#e0457b", c2: "#7a1f3d", banner: "<b>2</b><span>FOR<br>DATE NIGHT</span><em>bring someone</em>", standee: "Date night pick",
+         match: function (it) { return (it.genres || []).indexOf("Romance") !== -1; } },
+    5: LAKE_SUMMER,
+    6: LAKE_SUMMER,
     9: { aisle: "Halloween Horror", c1: "#ff7a00", c2: "#5b2a86", banner: "<b>31</b><span>NIGHTS OF<br>FRIGHTS</span><em>horror all month</em>", standee: "Scariest pick",
          match: function (it) { return (it.genres || []).indexOf("Horror") !== -1; } },
     11: { aisle: "Holiday Hits", c1: "#c8102e", c2: "#1f7a3a", banner: "<b>25</b><span>DAYS OF<br>HOLIDAY HITS</span><em>family favourites</em>", standee: "Holiday pick",
-          match: function (it) { return /christmas|santa|elf|grinch|holiday|home alone|die hard|gremlins|polar/i.test(it.name) || (it.genres || []).indexOf("Family") !== -1; } },
-    0: { aisle: "Summer Blockbusters", c1: "#ff5a36", c2: "#1aa0c8", banner: "<b>HOT</b><span>SUMMER<br>BLOCKBUSTERS</span><em>air-conditioned fun</em>", standee: "Big summer pick",
-         match: function (it) { var g = it.genres || []; return g.indexOf("Action") !== -1 || g.indexOf("Adventure") !== -1; } },
-    1: { aisle: "Date Night", c1: "#e0457b", c2: "#7a1f3d", banner: "<b>2</b><span>FOR<br>DATE NIGHT</span><em>bring someone</em>", standee: "Date night pick",
-         match: function (it) { return (it.genres || []).indexOf("Romance") !== -1; } }
+          match: function (it) { return /christmas|santa|elf|grinch|holiday|home alone|die hard|gremlins|polar/i.test(it.name) || (it.genres || []).indexOf("Family") !== -1; } }
   };
-  var season = SEASONS[new Date().getMonth()] || null;
+  var DECO_MODES = ["auto", "off", "halloween", "holiday", "winter", "summer", "date"];
+  var SEASON_BY_DECO = { halloween: SEASONS[9], holiday: SEASONS[11], xmas: SEASONS[11], winter: SEASONS[0], summer: SEASONS[6], date: SEASONS[1] };
+  function activeSeason() {
+    var d = (typeof prefs === "object" && prefs && prefs.deco) || "auto";
+    if (d === "off" || d === "none") return null;
+    if (d !== "auto") return SEASON_BY_DECO[d] || null;
+    return SEASONS[new Date().getMonth()] || null;
+  }
+  var season = null;
   var AISLES = [
     { key: "cw", label: "Continue Watching" },
     { key: "hold", label: "On Hold" },
-    { key: "season", label: season ? season.aisle : "Seasonal" },
+    { key: "season", label: "Seasonal" },
     { key: "new", label: "New Releases" },
     { key: "staff", label: "Staff Picks" },
     { key: "lib", label: "Your Shelf" },
@@ -93,7 +106,7 @@
   var extraAisles = [];      // catalogs from the person's installed addons
   var pager = {};            // aisle key -> { base, extras, type, skip, done, loading }
   var MAX_PER_AISLE = 600;
-  var APP_VERSION = "0.24.0", APP_UPDATED = "17 Dec 2026";
+  var APP_VERSION = "0.25.1", APP_UPDATED = "17 Dec 2026";
   /* @@SHARED_VENUE_BRIDGE@@ */
   var staffConnected = false;
   function staffOn() { return staffConnected || !!(account && prefs.staffSeen); }
@@ -108,7 +121,7 @@
   var modal = null, lastStoreFocus = null;
   var lastGenre = "Comedy";
   var watched = store("fnv-watched", [], function (a) { return strList(a, 5000); });
-  var prefs = store("fnv-prefs", { sound: false, trailers: true }, fixPrefs);
+  var prefs = store("fnv-prefs", { sound: true, trailers: true }, fixPrefs);
   if (!prefs.storeName) prefs.storeName = "Friday Night Video";
   if (!prefs.memberSince) { prefs.memberSince = new Date().toISOString().slice(0, 7); }
   // the corner TV playing YouTube trailers is the heaviest thing in the store on a TV; it starts on stills there
@@ -122,6 +135,13 @@
   delete prefs.calm;
   applyAtmos();
   save("fnv-prefs", prefs);
+  function syncSeasonLabel() {
+    for (var i = 0; i < AISLES.length; i++) {
+      if (AISLES[i].key === "season") { AISLES[i].label = season ? season.aisle : "Seasonal"; break; }
+    }
+  }
+  season = activeSeason();
+  syncSeasonLabel();
   var metaCache = {};
   var libRaw = {};            // raw Stremio library items, for saving progress back
   var installedAddons = [];   // the person's Stremio addons

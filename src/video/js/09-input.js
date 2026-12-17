@@ -23,7 +23,7 @@
       // if Samsung's player can't pick up where it was, open the same copy again at the same spot
       if (P.eng && P.eng.restore && !P.eng.restore()) { openCopy(P.idx, P.bgAt || 0); return; }
       if (P.eng && !P.eng.paused()) P.eng.pause();
-      if (P.eng) { osd("PAUSE ❚❚", 600000); $("player").classList.add("bar-on"); tickPlayer(); }
+      if (P.eng) { osd("PAUSE ||", 600000); $("player").classList.add("bar-on"); tickPlayer(); }
       return;
     }
     if (!P && away > 120000) refreshLibraryQuietly();
@@ -33,20 +33,20 @@
   var KEY = { LEFT: 37, UP: 38, RIGHT: 39, DOWN: 40, OK: 13, BACK: 10009, ESC: 27, BKSP: 8, RED: 403, GREEN: 404, YELLOW: 405, BLUE: 406, CHUP: 427, CHDOWN: 428, INFO: 457, CAPTION: 10221 };
   document.addEventListener("keydown", function (e) {
     var k = e.keyCode;
-    if (landingOn) {
-      if (prefs.sound && !amb && !entering) startAmbience();
-      if (k === KEY.OK || k === MEDIA.PLAY || k === MEDIA.PLAYPAUSE) enterStore();
-      else if (k === KEY.RIGHT) FSN.go("karaoke");
-      else if (k === KEY.BACK || k === KEY.ESC) FSN.go("street");
-      e.preventDefault(); return;
-    }
     if (P) { if (playerKey(k)) e.preventDefault(); return; }
     if (trailerView) { trailerKey(k); e.preventDefault(); return; }
     if (prefs.sound && !hum) startHum();
     if (rewinding) { e.preventDefault(); return; }
     if (osk) { if (boardKey(e)) e.preventDefault(); return; }
+    var typing = document.activeElement && document.activeElement.tagName === "INPUT";
+    if (!typing && (k === KEY.BLUE || k === 66 || k === 77) && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      var nextSnd = cycleStoreSound();
+      if (modal && modal.view === "desk") frontDesk(modal.idx);
+      toast(WORLD.soundWords[nextSnd]);
+      e.preventDefault(); return;
+    }
     if (modal) {
-      var typing = document.activeElement && document.activeElement.tagName === "INPUT";
+      if (putting) { e.preventDefault(); return; }
       if (typing && (k === KEY.LEFT || k === KEY.RIGHT || k === KEY.BKSP)) return;
       // Back or the keyboard's Cancel closes the keyboard and leaves you on the box
       if (typing && (k === KEY.BACK || k === KEY.ESC || k === 65385)) { e.preventDefault(); document.activeElement.blur(); modalFocus(true); return; }
@@ -78,15 +78,16 @@
       else return;
       e.preventDefault(); return;
     }
-    if (atDoor && (k === KEY.OK || k === KEY.BACK || k===KEY.ESC || k===8 || (k>=37 && k<=40) || k===415 || k===10252)) {
-      e.preventDefault();if(!e.repeat)videoRoom.key(k);return;
+    if (atDoor) {
+      if (!e.repeat && videoRoom.key(k)) e.preventDefault();
+      else if (k === KEY.OK || k === KEY.BACK || k === KEY.ESC || k === KEY.BKSP || (k >= 37 && k <= 40) || k === MEDIA.PLAY || k === MEDIA.PLAYPAUSE) e.preventDefault();
+      return;
     }
-    if (atDoor && (k===KEY.CHUP||k===KEY.CHDOWN||k===KEY.GREEN||k===33||k===34))enterAisle();
     if (k === KEY.LEFT) paced(0, -1);
     else if (k === KEY.RIGHT) paced(0, 1);
     else if (k === KEY.UP) paced(-1, 0);
     else if (k === KEY.DOWN) paced(1, 0);
-    else if (k === KEY.OK) activateStore(rows[focus.r][focus.c]);
+    else if (k === KEY.OK) activateStore(rows[focus.r] && rows[focus.r][focus.c]);
     else if (k === MEDIA.PLAY || k === MEDIA.PLAYPAUSE) {
       var pe = rows[focus.r] && rows[focus.r][focus.c];
       if (pe && pe.classList.contains("tape")) quickPlay(byId[pe.getAttribute("data-id")]);
@@ -105,18 +106,13 @@
     else if (k === KEY.RED) clerk();
     else if (k === KEY.GREEN) { if (rewindY) setRewind(0); else rewindPanel(); }
     else if (k === KEY.YELLOW) returns();
-    else if (k === KEY.BLUE) {
-      audioReady();
-      if (!prefs.sound) { prefs.quiet = false; setSound(true); } else if (!prefs.quiet) { prefs.quiet = true; save("fnv-prefs", prefs); } else { prefs.quiet = false; setSound(false); }
-      setVolume(); toast("Store sounds " + (!prefs.sound ? "off" : prefs.quiet ? "quiet" : "on"));
-    }
-    else if (k === KEY.BACK || k === KEY.ESC) lobby();
+    else if (k === KEY.BACK || k === KEY.ESC || k === KEY.BKSP) lobby();
     else return;
     e.preventDefault();
   });
 
   document.addEventListener("click", function (e) {
-    if (modal || P || landingOn) return;
+    if (modal || P || atDoor || osk || trailerView || rewinding || putting) return;
     var el = e.target.closest(".tape, .sign, #counter .btn"); if (!el) return;
     if (prefs.sound && !hum) startHum();
     if (el.classList.contains("sign")) { selectAisle(el.getAttribute("data-aisle")); return; }
@@ -135,7 +131,6 @@
   ["ColorF0Red", "ColorF1Green", "ColorF2Yellow", "ColorF3Blue", "MediaPlayPause", "MediaPlay", "MediaPause", "MediaStop", "MediaRewind", "MediaFastForward", "ChannelUp", "ChannelDown", "Info", "Caption"].forEach(function (k) {
     try { tizen.tvinputdevice.registerKey(k); } catch (e) {}
   });
-  setInterval(updateOSD, 30000);
 
   // ---------- open the store ----------
   var status = $("status");
@@ -144,12 +139,10 @@
   var fromSnap = loadSnapshot();
   if (!fromSnap) loadSample();
   tagSpecial(); renderAll();
-  if (fromSnap) { $("status").textContent = "Unloading tonight's delivery…"; landStatus("Open until midnight · " + items.length + " tapes in stock"); }
+  if (fromSnap) $("status").textContent = "Unloading tonight's delivery…";
   updateLighting();
-  $("tvCard").querySelector(".t").textContent = prefs.storeName;
-  if (!prefs.outside) prefs.outside = "sunset";
-  if(prefs.outside==="skip")enterAisle();else lobby();
-  if (!landingOn) noteShown(aisle);
+  lobby(true);
+  noteShown(aisle);
   if (prefs.sound) startHum();
   // The catalog (Cinemeta) and your account load independently: a catalog hiccup no longer skips your library and lists.
   loadLive().then(function () { return true; }, function (e) { diag.err("Stremio's catalog didn't answer", e); return false; }).then(function (catalogOK) {
@@ -165,7 +158,6 @@
         if (catalogOK) restockLater();
         if (!account) { tagSpecial(); renderAll(true); }
         if (!catalogOK) status.textContent = account ? "Tonight's delivery is late · your own tapes are on the shelves" : "Tonight's delivery is late · showing last night's shelves";
-        if (landingOn) updateLanding();
       });
     }
     if (!catalogOK) {
@@ -177,7 +169,6 @@
     renderAll(true);
     saveSnapshot();
     status.textContent = items.length + " tapes on the shelves tonight";
-    if (landingOn) updateLanding();
     restockLater();
   }).catch(function () {});
   function restockLater() {

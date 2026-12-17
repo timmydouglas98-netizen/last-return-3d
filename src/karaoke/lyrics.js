@@ -67,14 +67,20 @@
   }
 
   // Detect non-sung credit, metadata, section header, instrumental, and separator lines
-  function isNonSungLine(txt) {
+  function isNonSungLine(txt, idx, total, timeSec, dur) {
     var t = String(txt || "").trim();
     if (!t) return true;
     if (/^[♪♫♬♩\s\-—–_*•·.=~|/\\]+$/.test(t)) return true;
     if (/^\[[^\]]{1,40}\]$/.test(t)) return true;
     if (/^[\(\[\-—–~\s]*(?:instrumental|interlude|guitar\s+solo|piano\s+solo|music\s+only|纯音乐|间奏|前奏|尾奏)[\)\]\-—–~\s.!]*$/i.test(t)) return true;
     if (/纯音乐/.test(t)) return true;
-    if (/^(?:lyrics?|words?|music|composer|composed|producer|produced|arranged|arranger|written|writer|vocals?|mixed|mixing|mastered|mastering|recorded|recording|engineered|engineer|performed|performer|artist|singer|album|title|song|copyright|published|publisher)\s*(?:by\b|:|：)/i.test(t)) return true;
+    var creditRoles = "(?:lyrics?|words?|music|composer|composed|producer|produced|arranged|arranger|written|writer|vocals?|mixed|mixing|mastered|mastering|recorded|recording|engineered|engineer|performed|performer|artist|singer|album|title|song|copyright|published|publisher)";
+    if (new RegExp("^" + creditRoles + "\\s*(?:by\\s*)?[:：]", "i").test(t)) return true;
+    if (new RegExp("^" + creditRoles + "\\s+by\\b", "i").test(t)) {
+      var nearEdge = idx == null || idx < 6 || (typeof total === "number" && idx >= total - 4) ||
+        (typeof timeSec === "number" && (timeSec <= 15 || (dur > 0 && timeSec >= dur - 15)));
+      if (nearEdge && !/\bby\s+(?:the|a|an|my|your|our|his|her|their|this|that|me|you|us|it)\b/i.test(t)) return true;
+    }
     if (/^(?:作词|作詞|作曲|编曲|編曲|制作人|製作人|混音|母带|录音|监制|词曲)\s*(?:[:：]|$|\s+\S)/.test(t)) return true;
     if (/^(?:演唱|歌手|出品|词|詞|曲)\s*[:：]/.test(t)) return true;
     return false;
@@ -94,7 +100,7 @@
       while ((m = re.exec(row))) { times.push(+m[1] * 60 + parseFloat(m[2].replace(":", "."))); last = re.lastIndex; }
       if (!times.length) return;
       var rest = row.slice(last), text = rest.replace(/<\d+:\d+(?:[.:]\d+)?>/g, "").replace(/\s+/g, " ").trim();
-      var wtRes = times.length === 1 ? wordTimes(rest, offsetMs / 1000) : null;
+      var wtRes = times.length === 1 ? wordTimes(rest, offsetMs / 1000, Math.max(0, times[0] - offsetMs / 1000)) : null;
       times.forEach(function (t) {
         var adj = Math.max(0, t - offsetMs / 1000);
         out.push({ t: adj, text: text, wt: wtRes && wtRes.ok ? wtRes : null, wtRejected: !!(wtRes && wtRes.rejected) });
@@ -106,14 +112,17 @@
   }
 
   // Parse inline <mm:ss.xx> word/syllable timestamps, preserving sub-word segments and rejecting out-of-order marks
-  function wordTimes(rest, offsetSec) {
+  function wordTimes(rest, offsetSec, lineStartT) {
     var off = offsetSec || 0;
+    var hasStart = typeof lineStartT === "number" && isFinite(lineStartT);
     var re = /<(\d+):(\d+(?:[.:]\d+)?)>/g, m, marks = [];
     while ((m = re.exec(rest))) {
       var t = Math.max(0, +m[1] * 60 + parseFloat(m[2].replace(":", ".")) - off);
       marks.push({ t: t, at: m.index, after: re.lastIndex });
     }
-    if (marks.length < 2) return null;
+    var hasLeadText = marks.length > 0 && /\S/.test(rest.slice(0, marks[0].at));
+    if (!marks.length || (marks.length < 2 && !(hasLeadText && hasStart))) return null;
+    if (hasLeadText && hasStart && marks[0].t < lineStartT - 0.01) return { ok: false, rejected: true };
     for (var k = 1; k < marks.length; k++) {
       if (marks[k].t < marks[k - 1].t - 0.01) return { ok: false, rejected: true };
     }
@@ -130,12 +139,13 @@
       }
       var ch = rest.charAt(i);
       if (/\s/.test(ch)) { cur = null; curSeg = null; continue; }
+      var curA = mi >= 0 ? marks[mi].t : (hasStart ? lineStartT : null);
       if (!cur) {
-        cur = { w: "", a: mi >= 0 ? marks[mi].t : null, _segs: [], _end: null };
+        cur = { w: "", a: curA, _segs: [], _end: null };
         words.push(cur);
       }
       if (!curSeg) {
-        curSeg = { txt: "", a: mi >= 0 ? marks[mi].t : null };
+        curSeg = { txt: "", a: curA };
         cur._segs.push(curSeg);
         cur._end = null;
       }
@@ -182,10 +192,10 @@
     }
 
     // Pre-pass: filter non-sung credit/metadata lines and merge simultaneous-timestamp rows (within 0.05s)
-    var merged = [];
+    var merged = [], needsSort = false;
     for (var ri = 0; ri < rawArr.length; ri++) {
       var r = rawArr[ri];
-      if (isNonSungLine(r.text)) continue;
+      if (isNonSungLine(r.text, ri, rawArr.length, r.t, dur)) continue;
       var trimmed = String(r.text).replace(/\s+/g, " ").trim();
       var entry = {
         t: r.t,
@@ -241,8 +251,31 @@
         // If either has exact word timings, keep both and offset the second cleanly
         entry.t = prev.t + 0.5;
         entry.maxT = entry.t;
+        if (entry.wt && entry.wt.words && entry.wt.words.length && entry.wt.words[0].a < entry.t) {
+          var minT = entry.t;
+          var bumpedWords = entry.wt.words.map(function (w) {
+            var a = Math.max(w.a, minT);
+            minT = a;
+            var obj = { w: w.w, a: a };
+            if (w.end != null) obj.end = Math.max(w.end, a);
+            if (w.segs && w.segs.length) {
+              var sMin = a;
+              obj.segs = w.segs.map(function (s) {
+                var sa = Math.max(s.a, sMin);
+                sMin = sa;
+                return { txt: s.txt, a: sa, b: s.b != null ? Math.max(s.b, sa + 0.01) : null };
+              });
+            }
+            return obj;
+          });
+          entry.wt = { ok: true, words: bumpedWords, end: entry.wt.end != null ? Math.max(entry.wt.end, minT) : null };
+        }
+        needsSort = true;
       }
       merged.push(entry);
+    }
+    if (needsSort) {
+      merged.sort(function (a, b) { return a.t - b.t; });
     }
 
     // Pass 1: validate word-timed rows, split into sections (>= 5.0s gap), and collect global + section pace samples

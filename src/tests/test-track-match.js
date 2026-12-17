@@ -124,13 +124,43 @@ function assertNear(actual, expected, tol, msg) {
   assertEq(rankedBack[2].introSec, 8, "introSec populated for inline timestamp");
   assertEq(rankedBack[3].id, "kar2", "in the style of karaoke ranks last");
 
-  // Tight duration match boost (-4) when d > 0 && d <= 1.5
+  // Tight duration match boost (-4) when v.dur > 0 && hasCandDurs && d <= 1.5
   var tightList = [
     { id: "loose", title: "Mr. Brightside (Instrumental)", ch: "Generic Backing", desc: "", dur: 225, rank: 0 },
-    { id: "tight", title: "Mr. Brightside (Instrumental)", ch: "Generic Backing", desc: "", dur: 223, rank: 0 }
+    { id: "off1s", title: "Mr. Brightside (Instrumental)", ch: "Generic Backing", desc: "", dur: 223, rank: 0 },
+    { id: "exact", title: "Mr. Brightside (Instrumental)", ch: "Generic Backing", desc: "", dur: 222, rank: 0 }
   ];
   var rankedTight = tm.rankVideos(tightList, song, "back", [222]);
-  assertEq(rankedTight[0].id, "tight", "tight duration match (d=1) beats looser match (d=3)");
+  assertEq(rankedTight[0].id, "exact", "exact duration match (d=0) beats 1s-off match (d=1)");
+  assertEq(rankedTight[1].id, "off1s", "tight duration match (d=1) beats looser match (d=3)");
+  assertNear(rankedTight[0].sc, -4, 1e-6, "exact duration match receives -4 tight-duration boost");
+
+  // No tight-duration boost when video has no duration or candDurs is empty
+  var noDurRanked = tm.rankVideos([{ id: "nodur", title: "Mr. Brightside (Instrumental)", ch: "Generic", desc: "", dur: 0, rank: 0 }], song, "back", [222]);
+  assertNear(noDurRanked[0].sc, 0, 1e-6, "video with dur=0 does not receive tight-duration boost");
+  var noCandRanked = tm.rankVideos([{ id: "nocand", title: "Mr. Brightside (Instrumental)", ch: "Generic", desc: "", dur: 222, rank: 0 }], song, "back", []);
+  assertNear(noCandRanked[0].sc, 0, 1e-6, "empty candDurs does not grant tight-duration boost");
+
+  // Artist channel word-boundary & non-karaoke regression tests ("Sia" vs "Asian Karaoke", "fun." vs "Karaoke Fun" / "Funhouse")
+  var siaSong = { a: "Sia", t: "Chandelier" };
+  var siaRanked = tm.rankVideos([
+    { id: "asian", title: "Chandelier (Instrumental)", ch: "Asian Karaoke", desc: "", dur: 216, rank: 0 },
+    { id: "sia", title: "Chandelier (Instrumental)", ch: "Sia", desc: "", dur: 216, rank: 1 }
+  ], siaSong, "back", [216]);
+  assertEq(siaRanked[0].id, "sia", "real Sia channel ranks ahead of Asian Karaoke");
+  assertEq(siaRanked[0].official, true, "real Sia channel marked official");
+  assertEq(siaRanked[1].official, false, "Asian Karaoke is NOT false-matched as Sia official channel");
+
+  var funSong = { a: "fun. & Janelle Monae", t: "We Are Young" };
+  var funRanked = tm.rankVideos([
+    { id: "kfun", title: "We Are Young (Instrumental)", ch: "Karaoke Fun", desc: "", dur: 250, rank: 0 },
+    { id: "fhouse", title: "We Are Young (Instrumental)", ch: "Funhouse Music", desc: "", dur: 250, rank: 1 },
+    { id: "real", title: "We Are Young (Instrumental)", ch: "fun. Official", desc: "", dur: 250, rank: 2 }
+  ], funSong, "back", [250]);
+  assertEq(funRanked[0].id, "real", "real fun. Official channel ranks first");
+  assertEq(funRanked[0].official, true, "fun. Official marked official");
+  assertEq(funRanked[1].official, false, "Karaoke Fun / Funhouse Music NOT false-matched as official");
+  assertEq(funRanked[2].official, false, "both false-positive fun channels marked non-official");
 
   // Band mode: Topic tracks first
   var bandList = [

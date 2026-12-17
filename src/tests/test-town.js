@@ -1,21 +1,65 @@
 // Build real scene meshes without a display. Check both GPU submissions,
- // including capacity of the reusable animation buffer.
+// 2048x1024 atlas + texSubImage2D partial uploads, capacity of the reusable
+// animation buffer, skybox & Pell Lake horizon bounds, halo colours, and WORLD.odd() props.
 const fs=require('fs'),vm=require('vm'),assert=require('assert')
-let batches=[],draws=[]
+let batches=[],draws=[],staticMeshes=[],allocBytes=0,deletedShaders=0,fullUploads=0,subUploads=[],clearCol=null,videoPlaceholders=0,createdCanvases=[]
 const noop=()=>{}
 const gl=new Proxy({
  getShaderParameter:()=>true,getProgramParameter:()=>true,
- bufferData(_,vertices){assert(vertices.every(Number.isFinite));batches.push(vertices.length)},
- drawArrays(_,start,n){draws.push(n*12)}
+ deleteShader(){deletedShaders++},
+ clearColor(r,g,b,a){clearCol=[r,g,b,a]},
+ texImage2D(){fullUploads++},
+ texSubImage2D(_t,_l,x,y,_f,_ty,src){subUploads.push({x,y,w:src&&src.width,h:src&&src.height})},
+ bufferData(_,data){
+  if(typeof data==='number'){assert(data>0);allocBytes=data;return}
+  assert(data.every(Number.isFinite))
+  batches.push(data.length)
+  staticMeshes.push(data)
+ },
+ bufferSubData(_,offset,data){
+  assert.equal(offset,0)
+  assert(data.byteLength<=allocBytes)
+  assert(data.every(Number.isFinite))
+  batches.push(data.length)
+ },
+ drawArrays(_,start,n){draws.push(n*15)}
 },{get:(o,k)=>o[k]||noop})
-const ctx=new Proxy({getImageData:()=>({data:[]}),createLinearGradient:()=>({addColorStop:noop})},{get:(o,k)=>o[k]||noop})
-const env={document:{createElement:()=>({getContext:()=>ctx})},__ART__:[]}
+const ctx=new Proxy({
+ getImageData:()=>({data:[]}),
+ createLinearGradient:()=>({addColorStop:noop}),
+ fillText(txt){if(txt==='VIDEO')videoPlaceholders++},
+ drawImage:noop
+},{get:(o,k)=>o[k]||noop})
+let activeOdd=null
+const env={
+ document:{createElement:()=>{const c={width:0,height:0,getContext:()=>ctx};createdCanvases.push(c);return c}},
+ localStorage:{getItem:()=>null},
+ WORLD:{odd:k=>k===activeOdd},
+ __ART__:[]
+}
 vm.runInNewContext(fs.readFileSync(__dirname+'/../scenes/town.js','utf8'),env)
+const pins=[{x:700},{x:1465},{x:1800}]
 for(let scene=0;scene<3;scene++){
- batches=[];draws=[]
+ batches=[];draws=[];staticMeshes=[];allocBytes=0;deletedShaders=0;fullUploads=0;subUploads=[];clearCol=null;videoPlaceholders=0;createdCanvases=[];activeOdd=null
+ const haloColors=new Set()
  const cv={style:{},getContext:()=>gl}
  const frame=env.neighbourhood(cv,scene)
- for(let t of [2,11,20])frame(t,0,[[651]],noop,.3)
+ assert.equal(deletedShaders,2)
+ assert(allocBytes>0)
+ // Verify halved 2048x1024 atlas and skipped VIDEO cover placeholders in Bar (scene === 2)
+ assert.equal(createdCanvases[0].width,2048)
+ assert.equal(createdCanvases[0].height,1024)
+ assert.equal(fullUploads,1)
+ assert.equal(videoPlaceholders,scene===2?0:16)
+ for(let mood of ['night|fog','day|clear','sunset|rain'])frame.mood(...mood.split('|'))
+ if(scene===0){
+  // Sky updates should use texSubImage2D on (0,256,256,256), not full texImage2D
+  assert.equal(fullUploads,1)
+  assert.equal(subUploads.length,3)
+  assert(subUploads.every(u=>u.x===0&&u.y===256&&u.w===256&&u.h===256))
+ }
+ const times=[2,11,20]
+ for(let i=0;i<3;i++)frame(times[i],i,pins,(_u,_v,_w,_h,c)=>haloColors.add(c),i===2?0:.3)
  assert.equal(cv.style.visibility,'visible')
  assert.equal(draws.length,6)
  assert(batches[0]>0)
@@ -24,6 +68,67 @@ for(let scene=0;scene<3;scene++){
   assert.equal(draws[2*i+1],batches[i+1])
  }
  assert(batches.slice(1).every(n=>n>0))
+ if(scene>0){
+  // Indoors uses deep neutral dark clearColor [.05, .06, .09] instead of sunset pink
+  assert.deepEqual(clearCol,[.05,.06,.09,1])
+ }
+ if(scene===0){
+  // Verify skybox vertices fall inside z_ndc <= 1.0 and cover y = -8..46,
+  // and verify distant Pell Lake horizon/ridge geometry at z ~ -38
+  const m=staticMeshes[0]
+  let skyVerts=0,ridgeVerts=0,minY=Infinity,maxY=-Infinity
+  const X=0,Y=2.15,Z=17.3,P=0.054,cp=Math.cos(P),sp=Math.sin(P)
+  for(let i=0;i<m.length;i+=15){
+   const vx=m[i],vy=m[i+1],vz=m[i+2]
+   if(vz>=-39&&vz<=-37){
+    ridgeVerts++
+    const d=(Z-vz)*cp+(vy-Y)*sp
+    const zNdc=(d*1.0073-0.8029)/d
+    assert(zNdc>=-1.0&&zNdc<=1.0,'horizon vertex clipped: z_ndc='+zNdc+' d='+d)
+   }
+   if(m[i+3]<-1.5){
+    skyVerts++
+    if(vy<minY)minY=vy
+    if(vy>maxY)maxY=vy
+    for(const A of [0,0.02,-0.02]){
+     const sa=Math.sin(A),ca=Math.cos(A)
+     const px=vx-X,py=vy-Y,pz=vz-Z
+     const z=px*sa-pz*ca,d=z*cp+py*sp
+     if(d>0.4){
+      const zNdc=(d*1.0073-0.8029)/d
+      assert(zNdc>=-1.0&&zNdc<=1.0,'skybox vertex clipped: z_ndc='+zNdc+' d='+d)
+     }
+    }
+   }
+  }
+  assert.equal(skyVerts,24)
+  assert.equal(minY,-8)
+  assert.equal(maxY,46)
+  assert(ridgeVerts>0,'expected distant Pell Lake ridge/shoreline vertices near z=-38')
+  // Verify true RGB halo colours from lit() (e.g. blue sign halo '63,91,204')
+  assert(haloColors.has('63,91,204'),'expected blue sign halo colour, got: '+[...haloColors].join(' | '))
+  // Verify WORLD.odd('phone') adds pulsing cyan payphone halo during ring cadence
+  let cyanCallsNormal=0,cyanCallsRing=0
+  frame(0.5,2,pins,(_u,_v,_w,_h,c)=>{if(c==='95,196,184')cyanCallsNormal++},0)
+  activeOdd='phone'
+  frame(0.5,2,pins,(_u,_v,_w,_h,c)=>{if(c==='95,196,184')cyanCallsRing++},0)
+  activeOdd=null
+  assert(cyanCallsRing>cyanCallsNormal,'expected extra pulsing cyan halo when WORLD.odd("phone") is active')
+ }
+ if(scene===1){
+  // Verify WORLD.odd('tape') renders the matte-black VHS cassette on the return counter
+  let normalLen=0,tapeLen=0
+  const origSub=gl.bufferSubData
+  batches=[]
+  activeOdd=null
+  frame(2,0,pins,noop,0)
+  normalLen=batches[batches.length-1]
+  activeOdd='tape'
+  frame(2,0,pins,noop,0)
+  tapeLen=batches[batches.length-1]
+  activeOdd=null
+  assert(tapeLen>normalLen,'expected WORLD.odd("tape") to add VHS cassette geometry on return counter')
+ }
 }
 assert.equal(env.neighbourhood({getContext:()=>null},0),null)
-console.log('Street, store and karaoke geometry and fallback checks passed')
+console.log('Street, store and karaoke geometry, 2048x1024 atlas, partial uploads, Pell Lake horizon, WORLD.odd props and fallback checks passed')

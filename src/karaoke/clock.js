@@ -14,7 +14,7 @@ function createPlaybackClock(opts) {
   var RATE_MIN = 0.85;
   var RATE_MAX = 1.18;
   var STALL_EPS = 0.002;       // seconds: unchanged threshold for micro-stall detection
-  var STALL_MS = 350;          // ms: freeze clock if reportedSec unchanged this long while playing
+  var STALL_MS = 220;          // ms: freeze clock if reportedSec unchanged this long while playing
   var SEEK_TOL = 2.5;          // seconds: accept post-seek report within this window of target
   var SEEK_TIMEOUT_MS = 2500;  // ms: release seek hold if no matching report arrives in time
   var JITTER_WINDOW = 20;      // samples for RMS jitter readout
@@ -22,7 +22,7 @@ function createPlaybackClock(opts) {
   var t0, at, rate, state, paused, stalled, seeking, dur;
   var clockSrc, lastReportAt, reportIntervalMs, lastCorrMs;
   var diffBuf, jitterBuf, lastReported, lastReportedChangeAt;
-  var hasSynced, lastTime;
+  var hasSynced, lastTime, stallRecoverUntil;
 
   function clamp(v, lo, hi) {
     return v < lo ? lo : (v > hi ? hi : v);
@@ -83,6 +83,7 @@ function createPlaybackClock(opts) {
     lastReportedChangeAt = now;
     hasSynced = false;
     lastTime = 0;
+    stallRecoverUntil = 0;
   }
 
   function setState(st) {
@@ -116,6 +117,8 @@ function createPlaybackClock(opts) {
     state = 2;
     paused = true;
     stalled = false;
+    seeking = null;
+    lastTime = t0;
   }
 
   function resume() {
@@ -139,6 +142,7 @@ function createPlaybackClock(opts) {
     diffBuf = [];
     lastReported = null;
     lastReportedChangeAt = now;
+    stallRecoverUntil = 0;
     seeking = blind ? null : { target: target, at: now };
   }
 
@@ -234,6 +238,7 @@ function createPlaybackClock(opts) {
       at = now;
       rate = 1;
       diffBuf = [];
+      stallRecoverUntil = now + 1000;
     }
 
     // Heartbeat / non-edge sample when already synced: ignore for PLL so quantized ticks don't bias the clock
@@ -244,9 +249,10 @@ function createPlaybackClock(opts) {
     var predicted = rawTime(now);
     var diff = adjReported - predicted;
     lastCorrMs = Math.round(diff * 1000);
+    var inStallRecovery = wasStalled || now < stallRecoverUntil;
 
-    // Initial sync or large recovery jump (|diff| > 0.25s)
-    if (!hasSynced || Math.abs(diff) > SNAP_THRESHOLD) {
+    // Initial sync or large recovery jump (|diff| > 0.25s); suppress backward snaps on micro-stall recovery
+    if (!hasSynced || diff > SNAP_THRESHOLD || (diff < -SNAP_THRESHOLD && !inStallRecovery)) {
       t0 = adjReported;
       at = now;
       rate = 1;
@@ -273,7 +279,9 @@ function createPlaybackClock(opts) {
     t0 = predicted;
     at = now;
     lastTime = t0;
-    rate = clamp(1 + filteredDiff / PLL_TAU, RATE_MIN, RATE_MAX);
+    var tau = (inStallRecovery && filteredDiff < 0) ? 0.25 : PLL_TAU;
+    var rMin = (inStallRecovery && filteredDiff < 0) ? 0.55 : RATE_MIN;
+    rate = clamp(1 + filteredDiff / tau, rMin, RATE_MAX);
   }
 
   function time() {

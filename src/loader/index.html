@@ -1,36 +1,43 @@
 <!doctype html>
 <html lang="en">
 <meta charset="utf-8">
-<title>Friday &amp; Saturday Night</title>
+<title>Last Return</title>
 <style id="fsn-fonts">
 /* @@SHARED_FONTS@@ */
 </style>
 <style>
-html, body { margin: 0; height: 100%; background: #141226; overflow: hidden; }
-#card { position: fixed; top: 0; left: 0; right: 0; bottom: 0; display: -webkit-box; display: flex; -webkit-box-orient: vertical; flex-direction: column; -webkit-box-align: center; align-items: center; -webkit-box-pack: center; justify-content: center; text-align: center; }
+/* Last Return's title card: black, the pixel face, a VCR's PLAY. Shown only on a cold start or while an update loads. */
+html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+#card { position: fixed; top: 0; left: 0; right: 0; bottom: 0; display: -webkit-box; display: flex; -webkit-box-orient: vertical; flex-direction: column; -webkit-box-align: center; align-items: center; -webkit-box-pack: center; justify-content: center; text-align: center; font-family: var(--lr-ui); color: var(--lr-text); text-shadow: 2px 2px 0 var(--lr-ink); }
 #card.instant { opacity: 0; }
-#burst { position: absolute; top: 50%; left: 50%; width: 260vmax; height: 260vmax; margin: -130vmax 0 0 -130vmax; }
-#vig { position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: radial-gradient(ellipse 70% 70% at 50% 50%, rgba(0,0,0,0) 55%, rgba(10,6,24,.6) 100%); }
-#plate { position: relative; padding: 3.8vh 6.5vh 4.2vh; background: #c8352b; border: .6vh solid #2a1c18; border-radius: 3vh; box-shadow: 1.4vh 1.8vh 0 rgba(10,6,24,.55), inset 0 -1.2vh 0 rgba(0,0,0,.18); max-width: 86vw; }
-.t1 { font: 600 3vh/1 Oswald, "Arial Narrow", Arial, sans-serif; letter-spacing: .32em; text-transform: uppercase; color: #f0b93a; }
-.t2 { margin-top: 1.4vh; font: 400 10.5vh/.98 Caprasimo, "Cooper Black", "Bookman Old Style", Georgia, serif; color: #fff3d6;
-  text-shadow: .45vh 0 0 #2a1c18, -.45vh 0 0 #2a1c18, 0 .45vh 0 #2a1c18, 0 -.45vh 0 #2a1c18, .45vh .45vh 0 #2a1c18, -.45vh .45vh 0 #2a1c18, .45vh -.45vh 0 #2a1c18, -.45vh -.45vh 0 #2a1c18, .5vh 1.1vh 0 #2a1c18; }
-.t2 small { display: block; font-size: .44em; line-height: 1.15; color: #f0b93a; }
-.t3 { position: relative; margin-top: 4.5vh; font: 500 3vh/1 Oswald, "Arial Narrow", Arial, sans-serif; letter-spacing: .28em; text-transform: uppercase; color: #fff3d6; text-shadow: .3vh .3vh 0 #2a1c18; }
+#burst { display: none; }
+#vig { position: absolute; top: 0; left: 0; right: 0; bottom: 0; pointer-events: none;
+  background: radial-gradient(ellipse 78% 74% at 50% 48%, rgba(20,28,48,.3) 0%, rgba(0,0,0,0) 62%, rgba(3,4,10,.42) 100%),
+    repeating-linear-gradient(rgba(0,0,0,0) 0, rgba(0,0,0,0) 2px, rgba(4,6,14,.11) 2px, rgba(4,6,14,.11) 3px); }
+#plate { position: relative; }
+.t1 { font-size: 24px; letter-spacing: 6px; text-transform: uppercase; color: var(--lr-dim); }
+.t2 { margin-top: 16px; font-size: 48px; line-height: 1.15; color: var(--lr-amber); }
+.t2 small { display: block; font-size: 32px; line-height: 1.25; color: var(--lr-text); }
+.t3 { position: relative; margin-top: 56px; font-size: 32px; letter-spacing: 4px; text-transform: uppercase; color: var(--lr-text); }
+.t3:before { content: "▶"; margin-right: .8em; color: var(--lr-amber); animation: lrBlink 1s steps(1) infinite; }
 .t3 i { font-style: normal; display: inline-block; width: 1.6em; text-align: left; }
-#msg { position: relative; margin-top: 2vh; max-width: 72vw; font: 500 2.6vh/1.35 Oswald, "Arial Narrow", Arial, sans-serif; color: #f0b93a; text-shadow: .25vh .25vh 0 #2a1c18; }
-#burst{display:none}body{background:#080a15}#plate{border:0;border-radius:0;box-shadow:none;background:none}.t1,.t3{font:3.8vh VT323;letter-spacing:.11em}.t2,.t2 small{font:italic 600 7vh Oswald;text-transform:uppercase;color:#ffda6a;text-shadow:0 0 28px #f6a02545}.t2 small{font-size:5vh;color:#fff4cf}
+#msg { position: relative; margin-top: 24px; max-width: 1120px; font-size: 24px; line-height: 1.5; color: var(--lr-amber); }
+#hints { display: none; position: relative; margin-top: 32px; font-size: 24px; color: var(--lr-dim); }
+#hints.on { display: block; }
+#hints .fsn-h:first-child { margin-left: 0; }
+@media (prefers-reduced-motion: reduce) { .t3:before { animation: none; } }
 </style>
 <div id="card">
   <svg id="burst" viewBox="-100 -100 200 200" aria-hidden="true"></svg>
   <div id="vig"></div>
-  <div id="plate"><div class="t1" id="kicker">Tonight at</div><div class="t2" id="nm"><small>Friday Night</small>Video</div></div>
+  <div id="plate"><div class="t1" id="kicker">Pell Lake</div><div class="t2" id="nm"><small>Friday Night</small>Video</div></div>
   <div class="t3" id="ld">Loading tape<i id="dots"></i></div>
   <div id="msg"></div>
+  <div id="hints"></div>
 </div>
 <script>
 // Unified TizenBrew loader (app/index.html) for Friday & Saturday Night.
-// - Opens straight into whichever venue you used last ("video" by default; "street" is reached via Back from a storefront).
+// - Opens on the street unless a venue switch asked for somewhere else (fsn-target, set by FSN.go before a reload).
 // - Caches release.json in sessionStorage for the session so venue switches stay instant when up to date,
 //   while still downloading & caching OTA updates for every venue (video, karaoke, street) into IndexedDB.
 // - Verifies both APP_VERSION (always) and SHA-256 (when crypto.subtle is available), with per-venue two-strike rollback.
@@ -55,8 +62,7 @@ html, body { margin: 0; height: 100%; background: #141226; overflow: hidden; }
     lset("fsn-migrated-cache", "1");
   }
 
-  // Decide which venue to open: explicit switch target > last visited venue > Friday Night Video
-  var lastVenue = lget("fsn-last-venue");
+  // Decide which venue to open: an explicit switch target, otherwise the street
   var target = "street";
   var instant = false;
   try {
@@ -85,7 +91,8 @@ html, body { margin: 0; height: 100%; background: #141226; overflow: hidden; }
     if (kicker) document.getElementById("kicker").textContent = kicker;
     if (loading) document.getElementById("ld").firstChild.nodeValue = loading;
     if (!clean) return;
-    var w = clean.split(" "), last = w.length > 1 ? w.pop() : w[0], first = w.length && w[0] !== last ? w.join(" ") : "";
+    // three words or more: the last on its own line, big ("Friday Night" / "Video"); shorter names stay whole
+    var w = clean.split(" "), last = w.length > 2 ? w.pop() : clean, first = w.length > 1 && last !== clean ? w.join(" ") : "";
     var nm = document.getElementById("nm"); nm.innerHTML = "";
     if (first) { var sm = document.createElement("small"); sm.textContent = first; nm.appendChild(sm); }
     nm.appendChild(document.createTextNode(last));
@@ -93,24 +100,14 @@ html, body { margin: 0; height: 100%; background: #141226; overflow: hidden; }
   try {
     if (target === "karaoke") {
       var sp = JSON.parse(lget("snk-prefs") || "{}");
-      setCardTitle((sp && sp.barName) || "Saturday Night Karaoke", "Tonight at", "Warming up the tubes");
+      setCardTitle((sp && sp.barName) || "Saturday Night Karaoke", "Pell Lake", "Warming up the tubes");
     } else if (target === "street") {
-      setCardTitle("Friday & Saturday Night", "Tonight on the strip", "Opening the strip");
+      setCardTitle("Last Return", "Pell Lake", "Play");
     } else {
       var fp = JSON.parse(lget("fnv-prefs") || "{}");
-      setCardTitle((fp && fp.storeName) || "Friday Night Video", "Tonight at", "Loading tape");
+      setCardTitle((fp && fp.storeName) || "Friday Night Video", "Pell Lake", "Loading tape");
     }
   } catch (e) {}
-
-  // Sunburst behind the title card
-  if (!instant) {
-    var s = "", n = 24;
-    for (var i = 0; i < n; i++) {
-      var a0 = (i / n) * Math.PI * 2, a1 = ((i + 1) / n) * Math.PI * 2;
-      s += '<polygon points="0,0 ' + (Math.cos(a0) * 150).toFixed(1) + "," + (Math.sin(a0) * 150).toFixed(1) + " " + (Math.cos(a1) * 150).toFixed(1) + "," + (Math.sin(a1) * 150).toFixed(1) + '" fill="' + (i % 2 ? "#26307a" : "#1a1f4c") + '"/>';
-    }
-    document.getElementById("burst").innerHTML = s;
-  }
 
   var dots = document.getElementById("dots"), dn = 0;
   var dotT = setInterval(function () { dn = (dn + 1) % 4; dots.textContent = ["", ".", "..", "..."][dn]; }, 420);
@@ -143,9 +140,15 @@ html, body { margin: 0; height: 100%; background: #141226; overflow: hidden; }
     } catch (e) { cb(true); }
   }
   function idbGet(venue, cb) {
-    var fin = false;
-    function out(v) { if (!fin) { fin = true; cb(v); } }
+    var fin = false, guard = null;
+    function out(v) {
+      if (fin) return;
+      fin = true;
+      if (guard) clearTimeout(guard);
+      cb(v);
+    }
     if (!window.indexedDB) return out(lget("fsn-cache-" + venue));
+    guard = setTimeout(function () { out(lget("fsn-cache-" + venue)); }, 1500);
     try {
       var req = indexedDB.open("fsn-cache", 1);
       req.onupgradeneeded = function () {
@@ -197,11 +200,29 @@ html, body { margin: 0; height: 100%; background: #141226; overflow: hidden; }
       x.send();
     } catch (e) { if (!fin) { fin = true; bad(); } }
   }
+  var failed = false;
   function fail() {
+    if (failed) return;
+    failed = true;
     clearInterval(dotT);
     card.className = "";
     document.getElementById("ld").textContent = "Closed for the night";
-    msg("Couldn't open the strip. Check the TV's internet connection, then reopen the app.");
+    msg("The road into Pell Lake is closed. Check the TV's internet connection, then reopen the app.");
+    var hintsEl = document.getElementById("hints");
+    if (hintsEl) {
+      hintsEl.innerHTML = '<span class="fsn-h"><kbd>OK</kbd>Try again</span><span class="fsn-h"><kbd>BACK</kbd>Leave</span>';
+      hintsEl.className = "on";
+    }
+    if (document.addEventListener) {
+      document.addEventListener("keydown", function (e) {
+        var k = e.keyCode;
+        if (k === 13) { e.preventDefault(); location.reload(); }
+        else if (k === 10009 || k === 27 || k === 8) {
+          e.preventDefault();
+          try { tizen.application.getCurrentApplication().exit(); } catch (x) { try { window.history.back(); } catch (y) {} }
+        }
+      });
+    }
   }
   function fallback(cached) {
     if (looksRight(target, cached)) return show(cached, true);
@@ -212,20 +233,30 @@ html, body { margin: 0; height: 100%; background: #141226; overflow: hidden; }
   }
 
   // Per-venue boot-loop protection: if a pending update for this venue failed to confirm twice, skip it.
-  var pendKey = "fsn-boot-pending-" + target, failKey = "fsn-boot-fails-" + target, badKey = "fsn-bad-ref-" + target;
-  var pending = lget(pendKey), bad = lget(badKey);
+  // Tracking version+sha256 alongside ref lets a branch ref recover as soon as a fixed build is pushed.
+  function relSig(vrel) { return (String(vrel.version || "") + ":" + String(vrel.sha256 || "")).replace(/\|/g, ""); }
+  var pendKey = "fsn-boot-pending-" + target, pendSigKey = "fsn-boot-pending-sig-" + target;
+  var failKey = "fsn-boot-fails-" + target, badKey = "fsn-bad-ref-" + target, badSigKey = "fsn-bad-sig-" + target;
+  var pending = lget(pendKey), pendSig = lget(pendSigKey) || "", bad = lget(badKey), badSig = lget(badSigKey) || "";
   if (pending) {
     ldel(pendKey);
-    var f = (lget(failKey) || "").split("|"), n = f[0] === pending ? (parseInt(f[1], 10) || 0) + 1 : 1;
-    lset(failKey, pending + "|" + n);
-    if (n >= 2) { bad = pending; lset(badKey, pending); }
+    ldel(pendSigKey);
+    var failId = pendSig ? pending + "@" + pendSig : pending;
+    var f = (lget(failKey) || "").split("|"), n = f[0] === failId ? (parseInt(f[1], 10) || 0) + 1 : 1;
+    lset(failKey, failId + "|" + n);
+    if (n >= 2) {
+      bad = pending; lset(badKey, pending);
+      badSig = pendSig;
+      if (pendSig) lset(badSigKey, pendSig); else ldel(badSigKey);
+    }
   }
   var good = null; try { good = JSON.parse(lget("fsn-good-" + target) || "null"); } catch (e) {}
 
   function applyRelease(rel, cached) {
     var vrel = (rel && rel.venues && rel.venues[target]) || rel;
     if (!vrel || typeof vrel.ref !== "string" || !/^[A-Za-z0-9._\-\/]{1,80}$/.test(vrel.ref)) return fallback(cached);
-    if (vrel.ref === bad) return fallback(cached);
+    var curSig = relSig(vrel);
+    if (vrel.ref === bad && (!badSig || badSig === curSig)) return fallback(cached);
     // Cache hit: matching ref + matching APP_VERSION -> open immediately (zero network wait)
     if (good && good.ref === vrel.ref && looksRight(target, cached) && versionMatches(cached, vrel.version)) return show(cached, true);
     // Update needed (or first time visiting this venue): show loading card if it was hidden for an instant switch
@@ -245,9 +276,10 @@ html, body { margin: 0; height: 100%; background: #141226; overflow: hidden; }
             try { sessionStorage.setItem("fsn-next-html-" + target, html); } catch (e) {}
           }
           lset(pendKey, vrel.ref);
+          lset(pendSigKey, curSig);
           show(html);
         }
-        guard = setTimeout(function () { proceed(false); }, 800);
+        guard = setTimeout(function () { proceed(false); }, 2000);
         idbPut("next-" + target, html, proceed);
       });
     }, function () { fallback(cached); });

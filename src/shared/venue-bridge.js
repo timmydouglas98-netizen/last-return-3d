@@ -88,12 +88,14 @@
           if (cached) {
             try {
               localStorage.setItem("fsn-good-" + venue, JSON.stringify({ ref: pend, version: version, t: Date.now() }));
-              if (localStorage.getItem("fsn-bad-ref-" + venue) && localStorage.getItem("fsn-bad-ref-" + venue) !== pend) {
+              if (localStorage.getItem("fsn-bad-ref-" + venue)) {
                 localStorage.removeItem("fsn-bad-ref-" + venue);
+                localStorage.removeItem("fsn-bad-sig-" + venue);
               }
             } catch (e) {}
           }
           try { localStorage.removeItem(pendKey); } catch (e) {}
+          try { localStorage.removeItem("fsn-boot-pending-sig-" + venue); } catch (e) {}
           try { localStorage.removeItem("fsn-boot-fails-" + venue); } catch (e) {}
           try { sessionStorage.removeItem("fsn-next-html-" + venue); } catch (e) {}
           done();
@@ -138,25 +140,19 @@
       }
     }
 
-    // ---- walking between venues: the street is laid out video store, then the bar to its right, with the Strip as the
-    // step-back view. Leaving slides the scene the way you walk; the next venue slides in from the other side. ----
-    var POS = { video: 0, karaoke: 1 }, walking = false;
+    // ---- the one cut between rooms: fade to black on exit, fade back in on arrival ----
+    var walking = false;
     var didWalkIn = false;
-    function walkDir(from, to) {
-      if (to === "street") return from && from !== "street" ? "out" : "";
-      if (from in POS && to in POS && from !== to) return POS[to] > POS[from] ? "+1" : "-1";
-      return "";
-    }
-    function walkOut(dir, cb) {
+    function walkOut(cb) {
       var b = document.body;
-      try { sessionStorage.setItem("fsn-walk", JSON.stringify({ dir: dir, t: Date.now() })); } catch (e) {}
-      if (!b || !dir) { cb(); return; }
+      try { sessionStorage.setItem("fsn-walk", JSON.stringify({ t: Date.now() })); } catch (e) {}
+      if (!b) { cb(); return; }
       try {
-        document.documentElement.style.background = "#0c0a18";
-        b.style.transition = "opacity .18s ease-in";
+        document.documentElement.style.background = "#000";
+        b.style.transition = "opacity .3s ease-in";
         b.style.opacity = "0";
       } catch (e) {}
-      setTimeout(cb, 200);
+      setTimeout(cb, 320);
     }
     (function walkIn() {
       try {
@@ -165,13 +161,13 @@
         var b = document.body;
         if (!w || !b || Date.now() - w.t > 8000) return;
         didWalkIn = true;
-        document.documentElement.style.background = "#0c0a18";
+        document.documentElement.style.background = "#000";
         b.style.opacity = "0";
         var raf = window.requestAnimationFrame || function (f) { setTimeout(f, 16); };
         raf(function () { raf(function () {
-          b.style.transition = "opacity .25s ease-out";
-          b.style.transform = ""; b.style.opacity = "";
-          setTimeout(function () { b.style.transition = ""; b.style.transformOrigin = ""; }, 650);
+          b.style.transition = "opacity .35s ease-out";
+          b.style.opacity = "";
+          setTimeout(function () { b.style.transition = ""; }, 400);
         }); });
       } catch (e) {}
     })();
@@ -179,10 +175,9 @@
     function go(venue) {
       if (!MAP[venue] || walking) return;
       walking = true;
-      var from = bootInfo.venue, dir = from === "street" ? "" : walkDir(from, venue);
-      function leave() { walkOut(dir, function () { navigate(venue); }); }
-      // If leaving a freshly updated venue that has been up >= 1s, flush its boot confirmation before reloading
-      if (bootInfo.venue && !bootInfo.done && (Date.now() - bootInfo.at) >= 1000) {
+      function leave() { walkOut(function () { navigate(venue); }); }
+      // If leaving a freshly updated venue that has been up >= 350ms, flush its boot confirmation before reloading
+      if (bootInfo.venue && !bootInfo.done && (Date.now() - bootInfo.at) >= 350) {
         commitBoot(bootInfo.venue, bootInfo.version, leave);
       } else {
         leave();

@@ -70,7 +70,6 @@
   }
   function openModal(html, onBack) {
     if (!lastStoreFocus) lastStoreFocus = { r: focus.r, c: focus.c };
-    $("tvFrame").innerHTML = ""; clearTimeout(trailerTimer);
     overlay.classList.remove("holding");
     overlay.innerHTML = html; overlay.hidden = false;
     Array.prototype.forEach.call(overlay.querySelectorAll(".clerk-face"), function (f) {
@@ -81,6 +80,7 @@
     modal = { els: els, idx: 0, onBack: onBack || closeModal, seq: ++viewSeq };
     if (ac) duckRoom(true);
     modalFocus(true);
+    if (typeof updateClockState === "function") updateClockState();
   }
   // Arrows in a panel go where they point: up and down between rows, left and right along one. At the end of a line,
   // left and right carry on to the next one, so nothing is out of reach.
@@ -153,9 +153,11 @@
     overlay.classList.remove("lifting");
     if (picked) { if (picked.src) picked.src.style.visibility = ""; picked = null; }
     if (lastStoreFocus) { focus = lastStoreFocus; lastStoreFocus = null; }
-    clampFocus(); tvCurrent = null; applyFocus(true);
+    clampFocus(); applyFocus(true);
+    if (typeof updateClockState === "function") updateClockState();
   }
   overlay.addEventListener("click", function (e) {
+    if (putting) return;
     if (e.target === overlay) { if (modal) dismissModal(); return; }
     var box = e.target.closest(".box3d");
     if (box) { flipBox(); return; }
@@ -236,7 +238,9 @@
     sharpenPoster($("box3d"), it);
     prefetchCopies(it, modal.seq);
     liftFrom($("box3d"));
+    var view = modal.seq;
     getMeta(it).then(function (m) {
+      if (!sameView(view)) return;
       var back = $("boxBack"); if (!back) return;
       back.innerHTML = backHTML(it, m); armStills(back);
       var cb = $("cBlurb"), cc = $("cCred");
@@ -244,7 +248,7 @@
       if (cc) cc.innerHTML = caseCredits(it, m);
       var rtm = parseInt(m.runtime, 10);
       if (rtm && $("facts") && !$("facts").querySelector(".rt") && !/\d min/.test($("facts").textContent)) $("facts").insertAdjacentHTML("beforeend", '<span class="chip rt">' + rtm + " min</span>");
-      if (m.imdbRating && $("facts")) $("facts").insertAdjacentHTML("beforeend", '<span class="chip imdb">IMDb ' + esc(m.imdbRating) + "</span>");
+      if (m.imdbRating && $("facts") && !$("facts").querySelector(".imdb")) $("facts").insertAdjacentHTML("beforeend", '<span class="chip imdb">IMDb ' + esc(m.imdbRating) + "</span>");
       // the trailer button goes on the box once we know there's a trailer to show
       if (m.trailers && m.trailers.length && modal && modal.caseId === it.id && !overlay.querySelector('[data-m="trailer"]')) {
         var flipBtn = overlay.querySelector('[data-m="flip"]'), cur = modal.els[modal.idx];
@@ -292,7 +296,14 @@
       back: ["Here's the good stuff. Don't tell Dave.", "The back room. Where the weird ones live."],
       empty: "Back room's empty. Someone stole the weird stuff." }
   };
-  function shiftNow() { var h = new Date().getHours(); return h >= 6 && h < 18 ? "day" : "night"; }
+  function activeClerk() {
+    var m = typeof WORLD === "object" && WORLD.mode ? WORLD.mode() : "";
+    if (m === "night" || m === "sunset") return "night";
+    if (m === "day") return "day";
+    var h = new Date().getHours();
+    return h >= 6 && h < 18 ? "day" : "night";
+  }
+  function shiftNow() { return activeClerk(); }
   function clerkHead(text, who) {
     var C = CLERKS[who || shiftNow()];
     return '<div class="clerk-head"><div class="clerk-face" aria-hidden="true" data-who="' + (who || shiftNow()) + '">' + C.face + '</div><div class="ntag"><b>' + C.name + "</b><span>" + C.shift + "</span></div><p>" + esc(text) + "</p></div>";
@@ -300,6 +311,12 @@
   var roleItems = { day: [], night: [], back: [] }, catalogChoices = [];
   function listPool(role) { return (roleItems[role] || []).filter(function (it) { return visible(it) && !isWatched(it.id); }); }
   function clerk(opening) {
+    if (!opening && typeof WORLD === "object" && WORLD.odd && WORLD.odd("away")) {
+      sfx("bell");
+      if (typeof SCORE === "object" && SCORE.cue) SCORE.cue("radio");
+      toast("You ring the bell on the counter. Nobody comes. The radio in the back keeps playing.", 5000);
+      return;
+    }
     var who = shiftNow(), C = CLERKS[who];
     // only what's out on the floor; the back room stays in the back room
     var pool = items.filter(function (it) { return it.aisles.length && visible(it) && !isWatched(it.id); });
@@ -345,7 +362,7 @@
   function backroomVisit() {
     var who = shiftNow();
     openModal('<div class="panel backroom" role="dialog" aria-label="The back room">' + clerkHead("Give me a sec, I'll go look.", who) +
-      '<p class="rummage">*rummaging through boxes<i>…</i>*</p><div class="actions"><button class="btn" data-m="close">Never mind</button></div></div>');
+      '<p class="rummage">*rummaging through boxes<i>…</i>*</p><div class="actions"><button class="btn" data-m="close">Never mind</button></div></div>', function () { clerk(); });
     modal.view = "rummage";
     sfx("rummage");
     var view = modal.seq;
@@ -361,7 +378,7 @@
         }).join("") + "</div>";
       }).join("") +
       (got.fallback ? '<p class="note">These are the house picks. Got your own cult favourites? Put a list in the back room from the back office, under Clerks &amp; back room.</p>' : "") +
-      '<div class="actions"><button class="btn" data-m="clerk">Back to the counter</button><button class="btn" data-m="close">Never mind</button></div></div>');
+      '<div class="actions"><button class="btn" data-m="clerk">Back to the counter</button><button class="btn" data-m="close">Never mind</button></div></div>', function () { clerk(); });
     modal.view = "backroom"; modal.who = who; modal.bkList = got.list;
     if (focusIdx) { modal.idx = Math.min(focusIdx, modal.els.length - 1); modalFocus(true); }
   }
@@ -387,7 +404,7 @@
       '<ol class="steps"><li>Find lists on <b>letterboxd.com</b> (try searching lists for "cult" or "Criterion Closet") and copy their links</li>' +
       '<li>At <b>stremboxd.com/configure</b>, paste them under custom lists and install again</li>' +
       "<li>Come back here and choose who gets each list. Dave works days (6am to 6pm), Gus works nights</li></ol>" +
-      '<div class="actions col">' + listButtons + '<button class="btn" data-m="refresh-lists">Look for new lists</button><button class="btn" data-m="office">Back to the back office</button></div></div>');
+      '<div class="actions col">' + listButtons + '<button class="btn" data-m="refresh-lists">Look for new lists</button><button class="btn" data-m="office">Back to the back office</button></div></div>', function () { backOffice(0); });
     modal.view = "lists";
     if (idx) { modal.idx = Math.min(idx, modal.els.length - 1); modalFocus(true); }
   }
@@ -401,13 +418,30 @@
   }
   function returns() {
     sfx("shuffle");
+    var oddTape = typeof WORLD === "object" && WORLD.odd && WORLD.odd("tape");
     var list = watched.map(function (id) { return byId[id]; }).filter(Boolean);
-    openModal('<div class="panel"><div class="clerk-head"><div class="clerk-face" aria-hidden="true">↩</div><p>' +
-      (list.length ? "You've returned " + list.length + " tape" + (list.length === 1 ? "" : "s") + ". Pick one to pull back out." : "Nothing in the return slot yet. Mark a tape as watched and it lands here.") +
-      '</p></div><div class="picks">' +
+    var headText = oddTape
+      ? (list.length ? "There's an unlabelled tape on top of your " + list.length + " returned tape" + (list.length === 1 ? "" : "s") + "." : "There's a tape in the return slot you don't remember renting.")
+      : (list.length ? "You've returned " + list.length + " tape" + (list.length === 1 ? "" : "s") + ". Pick one to pull back out." : "Nothing in the return slot yet. Mark a tape as watched and it lands here.");
+    var oddCard = oddTape
+      ? '<button class="pick odd-tape" data-m="odd-tape"><span class="why">Unlabelled</span><span class="pt">Unlabelled tape</span><span class="pn">No sleeve · no barcode · masking tape on the spine</span></button>'
+      : "";
+    openModal('<div class="panel"><div class="clerk-head"><div class="clerk-face" aria-hidden="true">←</div><p>' +
+      headText +
+      '</p></div><div class="picks">' + oddCard +
       list.slice(-6).reverse().map(function (it) {
         return '<button class="pick" data-m="open" data-id="' + esc(it.id) + '"><span class="why">Returned</span><span class="pt">' + esc(it.name) + '</span><span class="pn">' + (it.year || "") + "</span></button>";
       }).join("") + '</div><div class="actions"><button class="btn" data-m="close">Back to the aisles</button></div></div>');
+  }
+  function inspectOddTape() {
+    sfx("clack");
+    if (typeof WORLD === "object" && WORLD.log) WORLD.log("note", "Found an unlabelled tape in the return slot ('LAKE 11/94')");
+    openModal('<div class="panel odd-tape-panel lr-win" role="dialog" aria-label="LAKE 11/94">' +
+      '<div class="odd-cassette" aria-hidden="true"><div class="odd-spine"><span>LAKE 11/94</span></div></div>' +
+      '<h3>LAKE 11/94</h3>' +
+      '<p class="odd-body">No sleeve, no barcode. Somebody wrote \'LAKE 11/94\' in masking tape across the spine. The plastic is slightly warm, as if it just came out of a deck.</p>' +
+      '<p class="note odd-sub">Not in the store catalogue. Best leave it for Gus.</p>' +
+      '<div class="actions"><button class="btn primary" data-m="returns">Put it back in the slot</button></div></div>', returns);
   }
 
   // ---------- the letter board ----------
@@ -431,6 +465,7 @@
     drawBoard();
     document.body.classList.add("osk-open");
     sfx("press");
+    if (typeof updateClockState === "function") updateClockState();
   }
   function closeBoard(silent) {
     if (!osk) return;
@@ -439,6 +474,7 @@
     document.body.classList.remove("osk-open");
     if (!silent) sfx("close");
     if (modal) modalFocus(true);
+    if (typeof updateClockState === "function") updateClockState();
   }
   function upperNow() {
     var el = oskField(), v = el ? el.value : "";
@@ -459,15 +495,15 @@
       }).join("") + "</div>";
     }).join("") +
       '<div class="osk-row">' +
-        '<button class="ok-key act' + (osk.caps ? " on" : "") + '" data-ok="shift" style="flex-grow:1.4">⇧ Caps</button>' +
+        '<button class="ok-key act' + (osk.caps ? " on" : "") + '" data-ok="shift" style="flex-grow:1.4">▲ Caps</button>' +
         '<button class="ok-key act" data-ok="layer" style="flex-grow:1.4">' + (osk.layer === "abc" ? "#+=" : "ABC") + "</button>" +
         '<button class="ok-key act" data-ok="space" style="flex-grow:3">Space</button>' +
-        '<button class="ok-key act" data-ok="back" style="flex-grow:1.3">⌫</button>' +
+        '<button class="ok-key act" data-ok="back" style="flex-grow:1.3">←</button>' +
         '<button class="ok-key act" data-ok="clear" style="flex-grow:1.3">Clear</button>' +
         '<button class="ok-key act" data-ok="native" style="flex-grow:1.6">TV keys</button>' +
         '<button class="ok-key act go" data-ok="done" style="flex-grow:2">' + (el.id === "q" ? "Search" : osk.submit ? "Save" : "Done") + "</button>" +
       "</div></div>" +
-      '<div class="osk-hint"><span><i style="background:var(--red)"></i>delete</span><span><i style="background:#3fa45b"></i>space</span><span><i style="background:#4c8ff0"></i>done</span><span>BACK closes the board</span></div></div>';
+      '<div class="osk-hint">' + (typeof UI === "object" && UI.hints ? UI.hints([["r", "delete"], ["g", "space"], ["b", "done"], ["BACK", "closes the board"]]) : '<span class="fsn-h"><i class="fsn-ck r"></i>delete</span><span class="fsn-h"><i class="fsn-ck g"></i>space</span><span class="fsn-h"><i class="fsn-ck b"></i>done</span><span class="fsn-h"><kbd>BACK</kbd>closes the board</span>') + '</div></div>';
     var box = $("osk"); box.innerHTML = html; box.hidden = false;
     // a grid of rows for the remote to move around
     osk.grid = [];
@@ -567,6 +603,7 @@
     try { var n = el.value.length; el.setSelectionRange(n, n); } catch (e) {}
   }
   function activateModal(el) {
+    if (!el || putting) return;
     var act = el.getAttribute("data-m"), id = el.getAttribute("data-id"), it = id && byId[id];
     if (act.indexOf("rw-") === 0) { rewindAct(act, el); return; }
     if (act === "input") { if (useBoard()) openBoard(el); else editField(el); return; }
@@ -585,13 +622,20 @@
       caseView(it, false, fromBack ? "backroom" : "");
     }
     else if (act === "rent" && it) {
-      if (it.type === "series" && !el.getAttribute("data-vid") && !it.videoId) episodesView(it);
-      else checkoutView(it, it.type === "series" ? (el.getAttribute("data-vid") || it.videoId) : it.id);
+      var rentFrom = modal && modal.from, rentBack = modal && modal.view === "blind" ? function () { blindView(it); } : modal && modal.caseId === it.id ? function () { caseView(it, true, rentFrom); } : closeModal;
+      if (it.type === "series" && !el.getAttribute("data-vid") && !it.videoId) episodesView(it, undefined, rentBack);
+      else checkoutView(it, it.type === "series" ? (el.getAttribute("data-vid") || it.videoId) : it.id, rentBack);
     }
-    else if (act === "episodes" && it) episodesView(it);
-    else if (act === "season" && it) episodesView(it, parseInt(el.getAttribute("data-s"), 10));
-    else if (act === "ep" && it) checkoutView(it, el.getAttribute("data-vid"));
-    else if (act === "askagain" && co) { delete copyCache[copyKey(co.it.type === "series" ? "series" : "movie", co.vid)]; checkoutView(co.it, co.vid); }
+    else if (act === "episodes" && it) {
+      var epFrom = modal && modal.from;
+      episodesView(it, undefined, modal && modal.caseId === it.id ? function () { caseView(it, true, epFrom); } : closeModal);
+    }
+    else if (act === "season" && it) episodesView(it, parseInt(el.getAttribute("data-s"), 10), modal && modal.epBack);
+    else if (act === "ep" && it) {
+      var epS = modal && modal.epSeason, epB = modal && modal.epBack;
+      checkoutView(it, el.getAttribute("data-vid"), function () { episodesView(it, epS, epB); });
+    }
+    else if (act === "askagain" && co) { delete copyCache[copyKey(co.it.type === "series" ? "series" : "movie", co.vid)]; checkoutView(co.it, co.vid, co.onBack); }
     else if (act === "playbest") playFromCheckout(0);
     else if (act === "copies") copiesView();
     else if (act === "copy") playFromCheckout(parseInt(el.getAttribute("data-i"), 10));
@@ -638,9 +682,9 @@
       redrawShelves(); updateCounter(); lastStoreFocus = keep ? { r: focus.r, c: focus.c } : keep;
       sfx("tap"); caseView(it, true, modal && modal.from); modal.idx = Math.max(0, modal.els.indexOf(overlay.querySelector('[data-m="watched"]'))); modalFocus(true);
     } else if (act === "play" && it) launchStremio(it);
-    else if (act === "email") emailSignIn();
+    else if (act === "email") emailSignIn(modal && modal.backFn);
     else if (act === "login") doEmailLogin();
-    else if (act === "relink") linkSignIn();
+    else if (act === "relink") linkSignIn(modal && modal.backFn);
     else if (act === "refresh") { closeModal(); refreshAccount(true); }
     else if (act === "signout") signOut();
     else if (act === "double") doubleFeature();
@@ -659,51 +703,65 @@
     else if (act === "office") backOffice(0);
     else if (act === "savenames") saveNames();
     else if (act === "toggle-sound") {
-      audioReady();
-      // Off → On → Quiet → Off
-      if (!prefs.sound) { prefs.quiet = false; setSound(true); } else if (!prefs.quiet) { prefs.quiet = true; save("fnv-prefs", prefs); } else { prefs.quiet = false; setSound(false); }
-      setVolume(); sfx("tap"); frontDesk(modal.idx);
+      cycleStoreSound();
+      sfx("tap"); frontDesk(modal.idx);
     }
     else if (act === "toggle-calm") {
       var am = ["full", "calm", "light"]; prefs.atmos = am[(am.indexOf(prefs.atmos) + 1) % 3]; save("fnv-prefs", prefs); applyAtmos();
-      if (isCalm()) { stopLandLoops(); var bol = $("wxBolt"); if (bol) bol.classList.remove("go"); }
-      if (isLight()) { $("tvFrame").innerHTML = ""; clearTimeout(trailerTimer); tvCurrent = null; }
       frontDesk(modal.idx);
     }
-    else if (act === "toggle-crt") { prefs.trailers = !prefs.trailers; save("fnv-prefs", prefs); if (!prefs.trailers) $("tvFrame").innerHTML = ""; backOffice(modal.idx); }
-    else if (act === "account") accountPanel();
+    else if (act === "toggle-crt") { prefs.trailers = !prefs.trailers; save("fnv-prefs", prefs); backOffice(modal.idx); }
+    else if (act === "account") {
+      if (modal && modal.view === "checkout" && co) { var coSnap = co; accountPanel(function () { checkoutView(coSnap.it, coSnap.vid, coSnap.onBack, true); }); }
+      else accountPanel(function () { frontDesk(0); });
+    }
     else if (act === "checks") runChecks();
     else if (act === "staffinfo") staffInfo();
     else if (act === "backroom") backroomVisit();
     else if (act === "clerk") clerk();
+    else if (act === "returns") returns();
+    else if (act === "odd-tape") inspectOddTape();
     else if (act === "lists") listsPanel(0);
     else if (act === "listrole") cycleRole(parseInt(el.getAttribute("data-i"), 10));
     else if (act === "refresh-lists") { toast("Checking your add-ons for new lists…"); refreshAccount(false); }
     else if (act === "outside") outsidePanel(0);
     else if (act === "diag") diagnosticsPanel();
     else if (act === "wxsave") saveWxPlace();
-    else if (act === "wx-mode") { prefs.wxMode = WX_MODES[(WX_MODES.indexOf(prefs.wxMode || "live") + 1) % WX_MODES.length]; save("fnv-prefs", prefs); if (prefs.wxMode === "live") refreshWeather(); outsidePanel(modal.idx); }
-    else if (act === "deco-mode") { var dm = ["auto", "halloween", "xmas", "none"]; prefs.deco = dm[(dm.indexOf(prefs.deco || "auto") + 1) % dm.length]; save("fnv-prefs", prefs); outsidePanel(modal.idx); }
-    else if (act === "door-mode") { var om2 = ["sunset", "clock", "skip"]; prefs.outside = om2[(om2.indexOf(prefs.outside || "sunset") + 1) % 3]; save("fnv-prefs", prefs); outsidePanel(modal.idx); }
+    else if (act === "wx-mode") { prefs.sky = WX_MODES[(WX_MODES.indexOf(prefs.sky || "town") + 1) % WX_MODES.length]; save("fnv-prefs", prefs); if (prefs.sky === "live") refreshWeather(true); if (typeof syncWorldVisuals === "function") syncWorldVisuals(); outsidePanel(modal.idx); }
+    else if (act === "deco-mode") {
+      var curD = prefs.deco || "auto";
+      if (curD === "xmas") curD = "holiday";
+      if (curD === "none") curD = "off";
+      prefs.deco = DECO_MODES[(DECO_MODES.indexOf(curD) + 1) % DECO_MODES.length];
+      save("fnv-prefs", prefs);
+      applyDecorations();
+      outsidePanel(modal.idx);
+    }
+    else if (act === "time-mode") { var tm = ["clock", "dusk", "night"]; prefs.time = tm[(tm.indexOf(prefs.time || "clock") + 1) % 3]; save("fnv-prefs", prefs); if (typeof syncWorldVisuals === "function") syncWorldVisuals(); outsidePanel(modal.idx); }
     else if (act === "golook") { closeModal(); FSN.go("street"); }
     else if (act === "resetask") resetAsk();
     else if (act === "resetyes") resetTV();
-    else if (act === "toggle-outside") { var om = ["sunset", "clock", "skip"]; prefs.outside = om[(om.indexOf(prefs.outside || "sunset") + 1) % 3]; save("fnv-prefs", prefs); frontDesk(modal.idx); }
+    else if (act === "toggle-time") { var tm2 = ["clock", "dusk", "night"]; prefs.time = tm2[(tm2.indexOf(prefs.time || "clock") + 1) % 3]; save("fnv-prefs", prefs); if (typeof syncWorldVisuals === "function") syncWorldVisuals(); frontDesk(modal.idx); }
   }
   function launchStremio(it) {
-    var link = deepLink(it);
+    var vid = (co && co.it === it && co.vid) || it.videoId;
+    var link = deepLink(it, vid);
+    var ep = it.type === "series" ? epLabel(vid) : "";
+    var logRent = function () { if (typeof WORLD === "object" && WORLD.log) WORLD.log("rent", it.name + (ep ? " " + ep : "")); };
     try {
       if (window.tizen && tizen.application) {
         var ctrl = new tizen.ApplicationControl("http://tizen.org/appcontrol/operation/view", link);
         // on the TV, never send this page off to a stremio:// link: if no app takes it, say so and stay put
-        tizen.application.launchAppControl(ctrl, null, function () {}, function () { toast("Couldn't find the Stremio app on this TV.", 3500); });
+        tizen.application.launchAppControl(ctrl, null, logRent, function () { toast("Couldn't find the Stremio app on this TV.", 3500); });
         return;
       }
     } catch (e) { if (window.tizen) { toast("Couldn't find the Stremio app on this TV.", 3500); return; } }
+    logRent();
     try { location.href = link; } catch (e) {}
   }
 
   function activateStore(el) {
+    if (!el) return;
     if (el.classList.contains("tape")) pickSrc = el;
     if (el.classList.contains("tape")) { var t = byId[el.getAttribute("data-id")]; if (!t) return; if (el.getAttribute("data-blind")) blindView(t); else caseView(t); return; }
     if (el.classList.contains("sign")) { if (focus.r + 1 < rows.length) move(1, 0); return; }
@@ -711,11 +769,8 @@
     if (a && a !== "clerk") sfx("press");
     if (a === "clerk") clerk();
     else if (a === "returns") returns();
-    else if (a === "account") accountPanel();
     else if (a === "search") searchPanel();
     else if (a === "desk") frontDesk(0);
-    else if (a === "sound") { audioReady(); setSound(!prefs.sound); }
-    else if (a === "trailers") { prefs.trailers = !prefs.trailers; save("fnv-prefs", prefs); updateCounter(); if (!prefs.trailers) $("tvFrame").innerHTML = ""; }
     else if (a === "rewind") rewindPanel();
   }
 
@@ -725,19 +780,20 @@
   var rewindLast = store("fnv-rewind-last", 0, function (n) { return numIn(n, REWIND_MIN, 2100) ? n : 0; });
   var rwPick = 0, rwDwell = null;
   function rewindMax() { return new Date().getFullYear() - 2; }
-  function rewindPanel() {
+  function rewindPanel(onBack) {
     var Y = new Date().getFullYear(), tv = isTV(), decs = "";
     rwPick = Math.max(REWIND_MIN, Math.min(rewindMax(), rewindY || rewindLast || Y - 30));
     for (var d = Math.floor(REWIND_MIN / 10) * 10; d <= rewindMax(); d += 10)
       decs += '<button class="rw-dec" data-m="rw-dec" data-d="' + d + '" data-y="' + Math.max(REWIND_MIN, Math.min(rewindMax(), d + 5)) + '">' + String(d).slice(2) + "s</button>";
     sfx("shuffle");
+    var rwHints = [["◀ ▶", "a year"], ["▲ ▼", "ten years"], ["OK", "rewind"]].concat(rewindY ? [["g", "back to " + Y]] : [], [["BACK", "never mind"]]);
     openModal('<div class="panel rw-panel"><div class="rw-vcr"><div class="rw-top"><span>◀◀ REWIND NIGHT</span><span>' + (rewindY ? "NOW IN " + rewindY : "SET THE YEAR") + "</span></div>" +
       '<div class="rw-dial"><button class="rw-arrow" data-m="rw-prev" aria-label="A year earlier">◀</button><div class="rw-year" id="rwYear"></div><button class="rw-arrow" data-m="rw-next" aria-label="A year later">▶</button></div>' +
       '<div class="rw-decs" id="rwDecs">' + decs + '</div><div class="rw-tease" id="rwTease"></div></div>' +
       "<p>Set the store back to any year. Every aisle turns into what was on the shelves then.</p>" +
       '<div class="actions"><button class="btn primary" data-m="rw-go" id="rwGo"></button>' +
       (tv ? "" : (rewindY ? '<button class="btn" data-m="rw-off">Back to ' + Y + "</button>" : "") + '<button class="btn" data-m="close">Never mind</button>') + "</div>" +
-      '<p class="rw-keys"><kbd>◀ ▶</kbd>a year<kbd>▲ ▼</kbd>ten years<kbd>OK</kbd>rewind' + (rewindY ? '<kbd class="g">GREEN</kbd>back to ' + Y : "") + "<kbd>BACK</kbd>never mind</p></div>");
+      '<p class="rw-keys">' + (typeof UI === "object" && UI.hints ? UI.hints(rwHints) : "") + "</p></div>", onBack || closeModal);
     modal.view = "rewind";
     modal.keys = function (k) {
       if (k === KEY.LEFT) rwStep(-1); else if (k === KEY.RIGHT) rwStep(1); else if (k === KEY.UP) rwStep(10); else if (k === KEY.DOWN) rwStep(-10);
@@ -784,24 +840,31 @@
     var Y = new Date().getFullYear(), from = rewindY || Y, to = y || Y;
     clearTimeout(rwDwell);
     if (modal) closeModal();
-    if (y === rewindY || rewinding) return;
+    if (y === rewindY || rewinding) {
+      if (y === rewindY && !rewinding && atDoor && typeof enterAisle === "function") enterAisle();
+      return;
+    }
+    if (atDoor && typeof enterAisle === "function") enterAisle(null, true);
     if (y) { rewindLast = y; save("fnv-rewind-last", y); }
     var back = to < from, dur = Math.max(650, Math.min(1400, 450 + Math.abs(from - to) * 22)), veil = $("rwVeil");
     veil.className = "rw-veil" + (back ? "" : " ff");
     veil.innerHTML = '<div class="rw-track"></div><div class="rw-osd"><span>' + (back ? "◀◀ REW" : "FF ▶▶") + "</span><span>" + (y ? "REWIND NIGHT" : "BACK TO TONIGHT") + '</span></div><div class="rw-count" id="rwCount">' + from + "</div>";
     veil.hidden = false; rewinding = true;
+    if (typeof updateClockState === "function") updateClockState();
     whirr(dur / 1000);
     var t0 = Date.now(), done = false;
     var tick = setInterval(function () { var k = Math.min(1, (Date.now() - t0) / dur), c = $("rwCount"); if (c) c.textContent = String(Math.round(from + (to - from) * k)); }, 50);
     function finish() {
       if (done) return; done = true; clearInterval(tick);
       rewindY = y;
+      tagSpecial();
       if (y || !aisleList(aisle).length) aisle = "new";
-      renderSigns(); renderShelves(); rebuildRows(); updateCounter(); updateOSD(); setBanner();
+      renderSigns(); renderShelves(); rebuildRows(); updateCounter(); setBanner();
       var sr = rowKinds.indexOf("shelf");
       focus = { r: sr !== -1 ? sr : 0, c: 0 };
-      clampFocus(); tvCurrent = null; applyFocus(true);
+      clampFocus(); applyFocus(true);
       veil.hidden = true; veil.innerHTML = ""; rewinding = false;
+      if (typeof updateClockState === "function") updateClockState();
       sfx("clunk");
     }
     var ready = y ? rewindStock(y) : Promise.resolve();

@@ -1,0 +1,131 @@
+/* ---------- Last Return: the look every room shares ----------
+   One interface face (LR Dot, a DotGothic16 cut: the PS1 system-font look), one serif for painted and neon signs
+   (LR Sign, Cormorant Garamond), and one palette taken from Pell Lake at night. Pixel type stays crisp at 16px steps:
+   use 32px for reading text and 48px for titles on the 1920 x 1080 stage, 24px only for small print.
+   Written for the 2020 Samsung TV browser (Chromium 69): no clamp(), no inset, no gap on flex. */
+:root {
+  --lr-ink: #05070c;          /* deepest shadow, outlines */
+  --lr-night: #0b1020;        /* night sky, window bottom */
+  --lr-win-top: rgba(30, 42, 70, .93);
+  --lr-win-bottom: rgba(7, 10, 21, .95);
+  --lr-rule: #d9d2bd;         /* window border, cream */
+  --lr-rule-in: rgba(92, 112, 150, .6);
+  --lr-text: #ece4cf;         /* reading text */
+  --lr-dim: #98a2b3;          /* secondary text */
+  --lr-amber: #f2b25c;        /* sodium lamp: the cursor, focus, anything chosen */
+  --lr-red: #d8454d;          /* neon red */
+  --lr-teal: #5fc4b8;         /* neon teal */
+  --lr-pine: #233c35;
+  --lr-moss: #51684a;
+  --lr-wine: #6e2b3a;
+  --lr-fog: #8e9aa6;
+  --lr-paper: #e9dfc6;        /* things you hold: tape boxes, slips, the binder */
+  --lr-paper-ink: #2b2620;
+  --lr-paper-rule: #b9ab8c;
+  --lr-ui: "LR Dot", "DotGothic16", "Courier New", monospace;
+  --lr-sign: "LR Sign", "Cormorant Garamond", Georgia, serif;
+}
+
+/* ---------- a PS1 window: dark glass, a cream rule, a hairline inside ---------- */
+.lr-win {
+  background: var(--lr-night);
+  background: linear-gradient(var(--lr-win-top), var(--lr-win-bottom));
+  border: 3px solid var(--lr-rule);
+  border-radius: 6px;
+  box-shadow: 0 0 0 2px var(--lr-ink), inset 0 0 0 2px var(--lr-rule-in), 0 8px 0 rgba(0, 0, 0, .28);
+  color: var(--lr-text);
+  font-family: var(--lr-ui);
+  font-weight: 400;
+  text-shadow: 2px 2px 0 var(--lr-ink);
+}
+/* the name of whoever's speaking, on a tab that sits on the window's top edge */
+.lr-tag {
+  position: absolute; top: -24px; left: 28px;
+  padding: 0 14px; line-height: 40px; font-size: 24px; letter-spacing: 2px; text-transform: uppercase;
+  color: var(--lr-amber); background: var(--lr-win-bottom); background-color: #0a0e1c;
+  border: 3px solid var(--lr-rule); border-radius: 4px; box-shadow: 0 0 0 2px var(--lr-ink);
+}
+/* the menu cursor: a sodium-amber triangle that blinks on twos */
+.lr-cursor:before { content: "▶"; display: inline-block; width: 1.2em; margin-left: -1.2em; color: var(--lr-amber); animation: lrBlink 1s steps(1) infinite; }
+@keyframes lrBlink { 50% { opacity: .25; } }
+
+/* paper utility for things you hold: tape boxes, slips, the binder */
+.lr-paper { background: var(--lr-paper); color: var(--lr-paper-ink); border-color: var(--lr-paper-rule); }
+
+/* ---------- the remote, as printed on the hints ---------- */
+.fsn-h { display: inline-block; margin: 0 0 0 1.1em; white-space: nowrap; font-family: var(--lr-ui); }
+.fsn-h kbd {
+  display: inline-block; font-family: var(--lr-ui); font-weight: 400; font-size: 24px; line-height: 1.25;
+  color: var(--lr-text); background: rgba(5, 7, 12, .55); border: 2px solid var(--lr-rule); border-radius: 3px;
+  padding: 0 .3em; margin-right: .4em; text-shadow: none; box-shadow: none; vertical-align: .08em;
+}
+.fsn-ck { display: inline-block; width: .7em; height: .7em; border-radius: 50%; border: 2px solid var(--lr-ink); vertical-align: 0; margin-right: .4em; box-shadow: 0 0 0 2px rgba(217, 210, 189, .7); }
+.fsn-ck.r { background: #d8454d; } .fsn-ck.g { background: #58a865; } .fsn-ck.y { background: #e8bd45; } .fsn-ck.b { background: #4a7fd0; }
+
+/* ---------- the screen over everything: scanlines, vignette, grain ---------- */
+#lr-screen { position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 2147483000; pointer-events: none; overflow: hidden;
+  background: radial-gradient(ellipse 78% 74% at 50% 48%, rgba(0, 0, 0, 0) 62%, rgba(3, 4, 10, .42) 100%),
+    repeating-linear-gradient(rgba(0, 0, 0, 0) 0, rgba(0, 0, 0, 0) 2px, rgba(4, 6, 14, .11) 2px, rgba(4, 6, 14, .11) 3px); }
+#lr-screen .lr-grain { position: absolute; top: -128px; left: -128px; right: -128px; bottom: -128px; opacity: .55; animation: lrGrain .4s steps(1) infinite; }
+@keyframes lrGrain { 0% { transform: translate(0, 0); } 25% { transform: translate(-53px, 37px); } 50% { transform: translate(41px, -71px); } 75% { transform: translate(-89px, -23px); } }
+html.calm #lr-screen .lr-grain, html.calm .lr-cursor:before, html.calm .lr-say .lr-more { animation: none; }
+html.lr-no-screen #lr-screen, body.av-active #lr-screen { display: none !important; }
+@media (prefers-reduced-motion: reduce) { #lr-screen .lr-grain, .lr-cursor:before, .lr-say .lr-more { animation: none; } #lr-cut { transition: none; } .lr-arrive .lr-place, .lr-arrive .lr-box { animation: none; } }
+
+/* ---------- the one cut between rooms: to black and back ---------- */
+#lr-cut { position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 2147482000; background: #000; pointer-events: none; opacity: 0; transition: opacity .26s ease-in-out; }
+#lr-cut.on { opacity: 1; }
+html.calm #lr-cut { transition: none; }
+
+/* persistent corner clock for rooms without their own HUD clock */
+.lr-clock-persist { position: fixed; right: 28px; top: 10px; z-index: 900; padding: 5px 16px 4px; white-space: nowrap; pointer-events: none; transition: opacity .3s; }
+.lr-clock-persist .d, .lr-clock-persist .t, .lr-clock-persist .w { display: inline; font-size: 24px; line-height: 30px; letter-spacing: 2px; }
+.lr-clock-persist .d { color: var(--lr-dim); }
+.lr-clock-persist .t { color: var(--lr-amber); }
+.lr-clock-persist .w { color: var(--lr-text); }
+.lr-clock-persist .t:before, .lr-clock-persist .w:before { content: "\00b7"; margin: 0 .55em; color: var(--lr-dim); }
+@media (max-height: 899px) { .lr-clock-persist { right: 18px; top: 6px; padding: 3px 11px 2px; } .lr-clock-persist .d, .lr-clock-persist .t, .lr-clock-persist .w { font-size: 17px; line-height: 22px; letter-spacing: 1px; } }
+.lr-clock-persist.dim { opacity: .35; }
+.lr-clock-persist.hide { opacity: 0; visibility: hidden; }
+
+/* a dialogue window in the middle of the room: the payphone, the night log */
+.lr-say { display: none; position: absolute; left: 50%; top: 42%; width: 1040px; margin-left: -520px; transform: translateY(-50%); padding: 40px 48px 34px; font-size: 32px; line-height: 1.5; z-index: 40; pointer-events: none; }
+.lr-say h4 { margin: 0 0 14px; font-weight: 400; font-size: 24px; letter-spacing: .2em; color: var(--lr-dim); }
+.lr-say ul { list-style: none; margin: 0 0 18px; padding: 0; }
+.lr-say li { padding-left: 1.4em; text-indent: -1.4em; }
+.lr-say li b { font-weight: 400; color: var(--lr-amber); }
+.lr-say li.lr-note { color: var(--lr-dim); }
+.lr-say li.lr-note:before { content: "· "; color: var(--lr-amber); }
+.lr-say small { display: block; margin-top: 14px; font-size: 24px; color: var(--lr-dim); }
+.lr-say .lr-more { position: absolute; right: 26px; bottom: 16px; font-style: normal; font-size: 22px; line-height: 1; color: var(--lr-amber); animation: lrBlink 1.1s steps(1) infinite; }
+
+/* subtle room-entry rhythm: place settles first, action box fades up 200ms later */
+@keyframes lrArrive { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes lrArriveUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+.lr-arrive .lr-place { animation: lrArrive .28s ease-out backwards; }
+.lr-arrive .lr-box { animation: lrArriveUp .34s ease-out .2s backwards; }
+html.calm .lr-arrive .lr-place, html.calm .lr-arrive .lr-box { animation: none; }
+
+/* ---------- the day card: a new day in Pell Lake ---------- */
+#lr-day { position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 3000; background: #000; color: var(--lr-text); font-family: var(--lr-ui);
+  display: -webkit-box; display: flex; -webkit-box-align: center; align-items: center; -webkit-box-pack: center; justify-content: center;
+  text-align: center; text-shadow: 2px 2px 0 var(--lr-ink); }
+#lr-day .lr-day-in { opacity: 0; transition: opacity 1.1s ease-out; max-width: 1400px; padding: 0 96px; }
+#lr-day.on .lr-day-in { opacity: 1; }
+#lr-day.off { opacity: 0; transition: opacity .8s ease-in; }
+#lr-day .lr-day-w { font-family: var(--lr-sign); font-weight: 600; font-style: italic; font-size: 112px; line-height: 1.05; color: #f1e4c2; text-shadow: 0 0 18px rgba(241,228,194,.22); }
+#lr-day .lr-day-d { margin-top: 18px; font-size: 48px; letter-spacing: .22em; color: var(--lr-amber); }
+#lr-day .lr-day-m { margin-top: 14px; font-size: 24px; letter-spacing: .2em; color: var(--lr-dim); }
+#lr-day .lr-day-n { margin: 72px auto 0; max-width: 1140px; font-size: 32px; line-height: 1.5; color: var(--lr-text); }
+#lr-day .lr-day-n span { display: block; margin-bottom: 12px; font-size: 24px; letter-spacing: .24em; text-transform: uppercase; color: var(--lr-dim); }
+#lr-day .lr-day-l { margin-top: 40px; font-size: 24px; letter-spacing: .04em; color: var(--lr-dim); }
+@media (max-height: 899px) {
+  #lr-day .lr-day-in { padding: 0 64px; max-width: 960px; }
+  #lr-day .lr-day-w { font-size: 76px; }
+  #lr-day .lr-day-d { margin-top: 12px; font-size: 32px; }
+  #lr-day .lr-day-m { font-size: 17px; }
+  #lr-day .lr-day-n { margin-top: 44px; font-size: 22px; max-width: 780px; }
+  #lr-day .lr-day-n span { font-size: 17px; margin-bottom: 8px; }
+  #lr-day .lr-day-l { margin-top: 26px; font-size: 17px; }
+}
+@media (prefers-reduced-motion: reduce) { #lr-day .lr-day-in, #lr-day.off { transition: none; } }

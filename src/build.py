@@ -58,6 +58,31 @@ def assemble(rel, depth=0):
     return INCLUDE_RE.sub(expand, read(rel))
 
 
+def shared_type(include_sign=True):
+    """@font-face rules for the shared faces, embedded from src/shared/fonts (both SIL Open Font License).
+
+    LR Dot claims every weight and both styles, so a stray `font-weight: bold` or `italic` never makes the browser smear
+    a fake bold or slant across the pixel letters."""
+    def face(family, file, weight, style="normal"):
+        data = base64.b64encode((HERE / "shared" / "fonts" / file).read_bytes()).decode()
+        return ("@font-face{font-family:'%s';font-style:%s;font-weight:%s;font-display:block;"
+                "src:url(data:font/woff2;base64,%s) format('woff2')}" % (family, style, weight, data))
+    rules = [
+        "/* LR Dot: DotGothic16 (c) The DotGothic16 Project Authors, trimmed by src/tools/make-dot-font.py."
+        + (" LR Sign: Cormorant Garamond (c) The Cormorant Project Authors. Both SIL Open Font License 1.1. */"
+           if include_sign else " SIL Open Font License 1.1. */"),
+        face("LR Dot", "lr-dot.woff2", "100 900"),
+        face("LR Dot", "lr-dot.woff2", "100 900", "italic"),
+    ]
+    if include_sign:
+        rules.extend([
+            face("LR Sign", "lr-sign-600.woff2", "400 600"),
+            face("LR Sign", "lr-sign-700.woff2", "700 900"),
+            face("LR Sign", "lr-sign-600-italic.woff2", "400 900", "italic"),
+        ])
+    return "\n".join(rules)
+
+
 def sha256_hex(text):
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
@@ -83,15 +108,29 @@ def run_tests():
         run_test(t, t.stem, allow_jsc=False)
 
 
+def find_node():
+    runner = shutil.which("node")
+    if runner:
+        return runner
+    for cand in ("/opt/homebrew/bin/node", "/usr/local/bin/node"):
+        if pathlib.Path(cand).exists():
+            return cand
+    return None
+
+
 def run_test(test_file, label, allow_jsc):
     if not test_file.exists():
         return
-    runner = shutil.which("node")
+    runner = find_node()
     if not runner and allow_jsc:
         jsc = pathlib.Path("/System/Library/Frameworks/JavaScriptCore.framework/Versions/A/Helpers/jsc")
         if jsc.exists():
             runner = str(jsc)
     if not runner:
+        if not allow_jsc:
+            raise RuntimeError(
+                f"Node.js not found; cannot run {test_file.relative_to(ROOT)} (pass --skip-tests to bypass)"
+            )
         print(f"Warning: no JavaScript runner found; skipping {test_file.relative_to(ROOT)}", file=sys.stderr)
         return
     r = subprocess.run([runner, str(test_file.relative_to(ROOT))], cwd=str(ROOT), capture_output=True, text=True)
@@ -101,6 +140,86 @@ def run_test(test_file, label, allow_jsc):
         if r.stderr:
             print(r.stderr.strip(), file=sys.stderr)
         raise RuntimeError(f"{label} failed ({runner})")
+
+
+_STORAGE_CALL_RE = re.compile(
+    r"(?<![\w$.])(?:window\.)?(?:localStorage|sessionStorage|indexedDB)\.(?:getItem|setItem|removeItem|open)\("
+)
+_STORAGE_CALL_WITH_LS_RE = re.compile(
+    r"(?<![\w$.])(?:(?:window\.)?(?:localStorage|sessionStorage|indexedDB)|ls)\.(?:getItem|setItem|removeItem|open)\("
+)
+_STORAGE_ITER_RES = (
+    re.compile(r"Object\.(?:keys|entries|values)\(\s*(?:window\.)?(?:local|session)Storage\s*\)"),
+    re.compile(r"for\s*\([^)]*\bin\s+(?:window\.)?(?:local|session)Storage\b"),
+)
+
+
+def _find_first_arg_end(src, start):
+    """Given index `start` just after `(`, find the top-level `,` or `)` ending the first argument."""
+    depth = 0
+    i = start
+    n = len(src)
+    quote = None
+    while i < n:
+        ch = src[i]
+        if quote:
+            if ch == "\\" and i + 1 < n:
+                i += 2
+                continue
+            if ch == quote:
+                quote = None
+            i += 1
+            continue
+        if ch in ("'", '"', "`"):
+            quote = ch
+        elif ch in ("(", "[", "{"):
+            depth += 1
+        elif ch in (")", "]", "}"):
+            if depth == 0:
+                if ch == ")":
+                    return i
+                raise RuntimeError(f"Unbalanced delimiter {ch!r} while rewriting storage call")
+            depth -= 1
+        elif ch == "," and depth == 0:
+            return i
+        i += 1
+    raise RuntimeError("Unterminated storage call while rewriting")
+
+
+def isolated(html, allow_ls_alias=False):
+    """Namespace localStorage/sessionStorage/indexedDB keys with 'lr2-' using a balanced-paren first-arg rewriter.
+
+    Wraps the full first argument as `"lr2-" + (<first_arg>)` so expressions like `a ? "x" : "y"` or `k || "def"`
+    keep their intended operator precedence. Only rewrites `ls.` when `allow_ls_alias=True` (the loader)."""
+    pat = _STORAGE_CALL_WITH_LS_RE if allow_ls_alias else _STORAGE_CALL_RE
+    out = []
+    pos = 0
+    while True:
+        m = pat.search(html, pos)
+        if not m:
+            out.append(html[pos:])
+            break
+        arg_start = m.end()
+        arg_end = _find_first_arg_end(html, arg_start)
+        first_arg = html[arg_start:arg_end]
+        rewritten_arg = isolated(first_arg, allow_ls_alias=allow_ls_alias)
+        out.append(html[pos:arg_start])
+        if rewritten_arg.strip():
+            out.append('"lr2-" + (' + rewritten_arg + ')')
+        else:
+            out.append(rewritten_arg)
+        pos = arg_end
+    return "".join(out)
+
+
+def check_storage_iteration(name, html):
+    """Iterating storage sees the real (prefixed) keys, which isolated() can't rewrite. Reject direct iteration."""
+    for pat in _STORAGE_ITER_RES:
+        m = pat.search(html)
+        if m:
+            raise RuntimeError(
+                f"{name}: {m.group(0)} sees prefixed keys; loop over localStorage.key(i) and slice off 'lr2-' instead"
+            )
 
 
 def main():
@@ -115,7 +234,9 @@ def main():
     if not args.skip_tests:
         run_tests()
 
-    fonts_css = read("shared/fonts.css")
+    look_css = read("shared/look.css")
+    fonts_css = shared_type(include_sign=True) + "\n" + look_css
+    loader_fonts_css = shared_type(include_sign=False) + "\n" + look_css
     art_kit_js = read("shared/art-kit.js")
     venue_bridge_js = read("shared/venue-bridge.js")
     world_js = read("shared/world.js")
@@ -124,14 +245,13 @@ def main():
     (ROOT / "app").mkdir(parents=True, exist_ok=True)
 
     # 1. Unified loader (app/index.html)
-    loader = replace_once(read("loader/index.html"), "/* @@SHARED_FONTS@@ */", fonts_css, "loader/index.html")
+    loader = replace_once(read("loader/index.html"), "/* @@SHARED_FONTS@@ */", loader_fonts_css, "loader/index.html")
 
     # 2. Shared Strip Mall hub (app/street.html)
     street_src = read("street/street.html")
     street_ver = extract_version(street_src, "street/street.html")
     street = replace_once(street_src, "/* @@SHARED_FONTS@@ */", fonts_css, "street/street.html")
     street = replace_once(street, "/* @@SHARED_VENUE_BRIDGE@@ */", venue_bridge_js, "street/street.html")
-    street = replace_once(street, "/* @@SHARED_ART_KIT@@ */", art_kit_js, "street/street.html")
     street = replace_once(street, "/* @@SHARED_WORLD@@ */", world_js, "street/street.html")
     street = replace_once(street, "/* @@SHARED_UI@@ */", ui_js, "street/street.html")
 
@@ -140,7 +260,7 @@ def main():
     video_ver = extract_version(store_src, "video/store.html")
     store = replace_once(store_src, "/* @@SHARED_FONTS@@ */", fonts_css, "video/store.html")
     store = replace_once(store, "/* @@SHARED_VENUE_BRIDGE@@ */", venue_bridge_js, "video/store.html")
-    store = replace_once(store, "/* @@SHARED_ART_KIT@@ */", art_kit_js, "video/store.html")
+    store = replace_once(store, "/* @@SHARED_ART_KIT@@ */", art_kit_js + "\n" + world_js + "\n" + ui_js, "video/store.html")
 
     # 4. Saturday Night Karaoke (app/bar.html)
     karaoke_app = read("karaoke/app.js")
@@ -194,25 +314,27 @@ def main():
         photo = base64.b64encode((HERE / "scenes" / (str(index) + ".jpg")).read_bytes()).decode()
         css = read("scenes/room.css") + "\n" + selector + "{background-image:url(data:image/jpeg;base64," + photo + ")}"
         html = html.replace("</style>", "</style><style>" + css + "</style>", 1)
-        head, tail = html.rsplit("</style>",1)
-        html = head + "\n" + read("scenes/menu.css") + "</style>" + tail
         art = []
         if index != 2:
-            for movie in json.loads((ROOT/"prototype/src/movies.json").read_text())[:16]:
-                data = (ROOT/"prototype/src/covers"/(movie[0]+".webp")).read_bytes()
-                art.append("data:image/"+("jpeg" if data.startswith(b'\xff\xd8') else "webp")+";base64,"+base64.b64encode(data).decode())
-        engine = read("scenes/town.js").replace("__ART__",json.dumps(art))
-        html = replace_once(html, "/* ROOM_ENGINE */", engine+"\n"+read("scenes/room.js"), selector)
+            covers_dir = HERE / "scenes" / "covers"
+            cover_names = json.loads((covers_dir / "manifest.json").read_text(encoding="utf-8"))
+            for fname in cover_names:
+                data = (covers_dir / fname).read_bytes()
+                mime = "jpeg" if data.startswith(b"\xff\xd8") else "webp"
+                art.append("data:image/" + mime + ";base64," + base64.b64encode(data).decode())
+        engine = read("scenes/town.js").replace("__ART__", json.dumps(art))
+        html = replace_once(html, "/* ROOM_ENGINE */", engine + "\n" + read("scenes/room.js") + "\n" + read("scenes/score.js"), selector)
         return html
-    street = room(street, 0, "#strip").replace("/* STREET_SCORE */", read("scenes/score.js"))
+    street = room(street, 0, "#strip")
     store = room(store, 1, "#foyer")
-    bar = room(bar, 2, "#scBar").replace("/* BAR_ROOM */", read("scenes/bar.js"))
+    bar = replace_once(room(bar, 2, "#scBar"), "/* BAR_ROOM */", read("scenes/bar.js"), "bar.html")
     # Namespace local data on shared TizenBrew origins. Leave phone protocol and URLs alone.
-    def isolated(html):
-        import re
-        return re.sub(r"((?:localStorage|sessionStorage|ls|indexedDB)\.(?:getItem|setItem|removeItem|open)\()",
-                      r'\1"lr2-" + ', html)
-    loader, street, store, bar = map(isolated, (loader,street,store,bar))
+    loader = isolated(loader, allow_ls_alias=True)
+    street = isolated(street)
+    store = isolated(store)
+    bar = isolated(bar)
+    for name, html in (("street", street), ("store", store), ("bar", bar), ("loader", loader)):
+        check_storage_iteration(name, html)
     # 7. Validate release.json integrity: stop if a venue's hash changed without bumping ref or version
     rel_path = ROOT / "release.json"
     prev = json.loads(rel_path.read_text(encoding="utf-8")) if rel_path.exists() else {}
@@ -233,13 +355,23 @@ def main():
     }
 
     stale = []
+    pinned = []
     for vname, cur_info in next_venues.items():
         old_info = prev_venues.get(vname)
         if not isinstance(old_info, dict):
             continue
         if old_info.get("sha256") and old_info.get("sha256") != cur_info["sha256"]:
-            if old_info.get("ref") == cur_info["ref"] and old_info.get("version") == cur_info["version"]:
-                stale.append(f"{vname} (ref={cur_info['ref']}, version={cur_info['version']})")
+            if old_info.get("ref") == cur_info["ref"]:
+                if re.fullmatch(r"[0-9a-f]{40}", cur_info["ref"], re.IGNORECASE):
+                    pinned.append(f"{vname} (ref={cur_info['ref']}, version={cur_info['version']})")
+                elif old_info.get("version") == cur_info["version"]:
+                    stale.append(f"{vname} (ref={cur_info['ref']}, version={cur_info['version']})")
+    if pinned:
+        raise RuntimeError(
+            "Venue hash changed while still pinned to an immutable 40-char git SHA: "
+            + ", ".join(pinned)
+            + ". Pass --ref-<venue> / --ref-all with a new commit SHA or tag."
+        )
     if stale:
         raise RuntimeError(
             "Venue hash changed without bumping APP_VERSION or --ref-<venue>: "
@@ -250,7 +382,7 @@ def main():
     # Write built files & manifest
     # nothing goes out with a marker still in it (a shared file or a store piece that never got swapped in)
     for name, content in (("app/index.html", loader), ("app/street.html", street), ("app/store.html", store), ("app/bar.html", bar)):
-        left = re.findall(r"@@(?:SHARED_[A-Z_]+|INCLUDE [\w./-]+)@@", content)
+        left = re.findall(r"@@(?:SHARED_[A-Z_]+|INCLUDE [\w./-]+)@@|/\*\s*(?:ROOM_ENGINE|BAR_ROOM)\s*\*/", content)
         if left:
             raise RuntimeError(f"{name} still has unreplaced markers: {', '.join(sorted(set(left)))}")
     (ROOT / "app" / "index.html").write_text(loader, encoding="utf-8")

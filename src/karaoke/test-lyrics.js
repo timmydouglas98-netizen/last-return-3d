@@ -4,12 +4,9 @@ var _readText = typeof readFile === "function"
   : function (p) { return require("fs").readFileSync(p, "utf8"); };
 var _log = typeof print === "function" ? print : console.log;
 
-var HOST = "Rhonda";
-function norm(s) {
-  return String(s || "").toLowerCase().replace(/\(.*?\)|\[.*?\]/g, " ").replace(/&/g, " and ").replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim();
-}
-
-eval(_readText("src/karaoke/lyrics.js"));
+// Node: resolve next to this file, so the suite runs from any folder. jsc has no __dirname: run it from the repo root.
+eval(_readText(typeof __dirname === "string" ? __dirname + "/book.js" : "src/karaoke/book.js"));
+eval(_readText(typeof __dirname === "string" ? __dirname + "/lyrics.js" : "src/karaoke/lyrics.js"));
 
 var passed = 0, failed = 0;
 function assert(cond, msg) {
@@ -310,6 +307,70 @@ function assertNear(a, b, tol, msg) {
   assert(lines[1].text === "Second sung line before break", "line 1 is second sung line");
   assert(lines[2].text === "Third real sung line", "line 2 is third sung line");
   assert(lines[1].end < 15.20, "filtered Instrumental timestamp (15.20s) still caps preceding sung line end (got " + lines[1].end.toFixed(2) + "s)");
+})();
+
+// 14. Leading-word ELRC (first word inherits line [mm:ss.xx] timestamp)
+(function testLeadingWordELRC() {
+  var lrc = "[00:10.00]Hello <00:10.40>world\n[00:12.00]Hel<00:12.20>lo <00:12.50>there <00:13.00>\n[00:15.00]Next line";
+  var lines = buildLines(parseLRC(lrc), 60);
+  assert(lines[0].exact === true, "leading-word ELRC with 1 inline mark is accepted as exact");
+  assert(lines[0].words.length === 2, "leading-word ELRC has 2 words");
+  assertNear(lines[0].words[0].a, 10.00, 0.001, "first word inherits line start 10.00s");
+  assertNear(lines[0].words[1].a, 10.40, 0.001, "second word uses inline mark 10.40s");
+  assert(lines[1].exact === true, "leading sub-word ELRC is accepted as exact");
+  assert(lines[1].words[0].segs && lines[1].words[0].segs.length === 2, "leading sub-word has 2 syllable segments");
+  assertNear(lines[1].words[0].segs[0].a, 12.00, 0.001, "leading sub-word seg 0 starts at line start 12.00s");
+  assertNear(lines[1].words[0].segs[1].a, 12.20, 0.001, "leading sub-word seg 1 starts at 12.20s");
+})();
+
+// 15. Mid-song lyric starting with "Written by ..." is NOT falsely dropped as credit metadata
+(function testMidSongWrittenByPreserved() {
+  var lrc = [
+    "[00:01.00]Written by Max Martin",
+    "[00:10.00]Verse line one",
+    "[00:14.00]Verse line two",
+    "[00:18.00]Verse line three",
+    "[00:22.00]Verse line four",
+    "[00:26.00]Verse line five",
+    "[00:30.00]Verse line six",
+    "[00:34.00]Written by the hand of fate",
+    "[00:38.00]Verse line eight",
+    "[00:42.00]Verse line nine",
+    "[00:46.00]Verse line ten",
+    "[00:50.00]Final chorus line"
+  ].join("\n");
+  var lines = buildLines(parseLRC(lrc), 120);
+  assert(lines[0].text === "Verse line one", "intro 'Written by Max Martin' credit filtered");
+  assert(lines.some(function (l) { return l.text === "Written by the hand of fate"; }), "mid-song 'Written by the hand of fate' preserved");
+})();
+
+// 16. Simultaneous word-timed lines re-sort cleanly and bump words[0].a
+(function testSimultaneousWordTimedResort() {
+  var lrc = [
+    "[00:10.00]<00:10.00>First <00:10.20>voice",
+    "[00:10.00]<00:10.00>Second <00:10.20>voice",
+    "[00:10.30]Quick interjection",
+    "[00:14.00]Next line"
+  ].join("\n");
+  var lines = buildLines(parseLRC(lrc), 60);
+  assert(lines.length === 4, "all 4 lines preserved");
+  assert(lines[1].text === "Quick interjection", "interjection at 10.30 sorted ahead of bumped line at 10.50");
+  assert(lines[2].text === "Second voice", "bumped simultaneous line sorted to index 2");
+  for (var i = 0; i < lines.length - 1; i++) {
+    assert(lines[i].t <= lines[i + 1].t, "merged lines remain sorted chronologically (" + i + ")");
+    assert(lines[i].end < lines[i + 1].t, "merged lines never overlap (" + i + ")");
+  }
+  var sec = lines[2];
+  assert(sec && sec.words[0].a >= sec.t - 1e-6, "bumped word-timed line has words[0].a >= line.t");
+})();
+
+// 17. Non-Latin norm() preserves CJK, Hangul, Cyrillic and accented Latin
+(function testNonLatinNorm() {
+  assert(norm("夜に駆ける") === "夜に駆ける", "norm preserves Japanese kana/kanji");
+  assert(norm("강남스타일") === "강남스타일", "norm preserves Korean Hangul");
+  assert(norm("Группа крови") === "группа крови", "norm preserves Cyrillic");
+  assert(norm("夜に駆ける") !== norm("강남스타일"), "distinct non-Latin titles do not collapse to same key");
+  assert(songKey({ a: "YOASOBI", t: "夜に駆ける" }) === "yoasobi|夜に駆ける", "songKey preserves non-Latin title");
 })();
 
 _log("Lyrics tests: " + passed + " passed, " + failed + " failed.");

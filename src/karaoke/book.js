@@ -1,5 +1,5 @@
   var HOST = "Rhonda";
-  function norm(s) { return String(s || "").toLowerCase().replace(/\(.*?\)|\[.*?\]/g, " ").replace(/&/g, " and ").replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim(); }
+  function norm(s) { return String(s || "").toLowerCase().replace(/\(.*?\)|\[.*?\]/g, " ").replace(/&/g, " and ").replace(/[^a-z0-9\u00c0-\u024f\u0370-\u03ff\u0400-\u04ff\u0590-\u06ff\u0900-\u097f\u0e00-\u0e7f\u1100-\u11ff\u3040-\u30ff\u3130-\u318f\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af]+/g, " ").replace(/\s+/g, " ").trim(); }
   // ---------- the songbook (titles only; the words and the music are fetched when someone asks) ----------
   // flags: h house favourite, d duet, p power ballad, l last call
   var BOOK = "Sweet Caroline|Neil Diamond|1969|hl;Hey Jude|The Beatles|1968|l;Twist and Shout|The Beatles|1963;Stand by Me|Ben E. King|1961;My Girl|The Temptations|1964;Respect|Aretha Franklin|1967;I'm a Believer|The Monkees|1966;Brown Eyed Girl|Van Morrison|1967;Suspicious Minds|Elvis Presley|1969;Can't Help Falling in Love|Elvis Presley|1961|l;These Boots Are Made for Walkin'|Nancy Sinatra|1966;Son of a Preacher Man|Dusty Springfield|1968;I Got You Babe|Sonny & Cher|1965|d;" +

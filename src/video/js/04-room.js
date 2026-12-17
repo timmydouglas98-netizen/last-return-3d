@@ -163,7 +163,7 @@
     mix = { master: m, fx: fx, room: room };
     return mix;
   }
-  function setVolume() { if (mix) mix.master.gain.setTargetAtTime(prefs.quiet ? 0.45 : 1, ac.currentTime, 0.05); }
+  function setVolume() { if (mix && ac) mix.master.gain.setTargetAtTime(prefs.quiet ? 0.45 : 1, ac.currentTime, 0.02); }
   // the room steps back while you're talking to the clerk
   function duckRoom(on) { if (mix) mix.room.gain.setTargetAtTime(on ? 0.4 : 1, ac.currentTime, 0.12); }
   var sharedNoise = null;
@@ -175,8 +175,22 @@
     if (sec === 8) sharedNoise = b;
     return b;
   }
-  // how many banks of tubes are on: all day, fewer after 10pm, just the night lights after closing
-  function lightLevel() { var h = new Date().getHours(); return h < 6 ? 0.4 : h >= 22 ? 0.7 : 1; }
+  // how many banks of tubes are on: follows Pell Lake's clock/pinned time (night dims, dusk softens)
+  function lightLevel() {
+    var m = typeof WORLD === "object" && WORLD.mode ? WORLD.mode() : "day";
+    if (m === "night") {
+      var h = new Date().getHours();
+      return (!prefs.time || prefs.time === "clock") && h < 6 ? 0.4 : 0.7;
+    }
+    if (m === "sunset" || m === "golden") return 0.85;
+    return 1;
+  }
+  function humTubeGain(level) {
+    return (level !== undefined ? level : lightLevel()) * (typeof atDoor !== "undefined" && atDoor ? 0.35 : 1);
+  }
+  function updateHumLevel() {
+    if (hum && ac) hum.tubes.gain.setTargetAtTime(humTubeGain(hum.level), ac.currentTime, 0.15);
+  }
   function roomNoise(out, dur, type, freq, vol, delay, pan) {
     var t0 = ac.currentTime + (delay || 0), src = ac.createBufferSource(); src.buffer = noiseBuffer(dur);
     var f = ac.createBiquadFilter(); f.type = type; f.frequency.value = freq;
@@ -196,12 +210,13 @@
     function rewinder(out) { var f = roomNoise(out, 1.6, "bandpass", 500, 0.025, 0, 0.4); f.frequency.linearRampToValueAtTime(1800, ac.currentTime + 1.5); roomNoise(out, 0.06, "lowpass", 900, 0.06, 1.6, 0.4); }
   ];
   function startHum(quietStart) {
-    if (P || landingOn || !audioReady() || hum) return;
-    var level = lightLevel(), wx = wxKind();
-    // Australian mains run at 50 Hz, so fluorescent tubes buzz at 100 Hz.
+    if (P || !prefs.sound || !audioReady() || hum) return;
+    setVolume();
+    var level = lightLevel();
+    // gentle fluorescent tube hum; SCORE owns the weather-aware rain layer across all rooms
     var out = ac.createGain(); out.gain.value = 0; out.connect(buses().room);
     out.gain.linearRampToValueAtTime(1, ac.currentTime + 1.5);
-    var tubes = ac.createGain(); tubes.gain.value = level; tubes.connect(out);
+    var tubes = ac.createGain(); tubes.gain.value = humTubeGain(level); tubes.connect(out);
     var o1 = ac.createOscillator(); o1.type = "sine"; o1.frequency.value = 100;
     var g1 = ac.createGain(); g1.gain.value = 0.02; o1.connect(g1); g1.connect(tubes);
     var o2 = ac.createOscillator(); o2.type = "triangle"; o2.frequency.value = 200;
@@ -211,26 +226,16 @@
     var g3 = ac.createGain(); g3.gain.value = 0.006; n.connect(bp); bp.connect(g3); g3.connect(tubes);
     o1.start(); o2.start(); n.start();
     var nodes = [o1, o2, n], timers = {};
-    // rain on the roof, muffled through the ceiling
-    if (wx === "drizzle" || wx === "rain" || wx === "storm") {
-      var rn = ac.createBufferSource(); rn.buffer = noiseBuffer(3); rn.loop = true;
-      var rl = ac.createBiquadFilter(); rl.type = "lowpass"; rl.frequency.value = 650;
-      var rg = ac.createGain(); rg.gain.value = wx === "drizzle" ? 0.03 : wx === "storm" ? 0.09 : 0.06;
-      rn.connect(rl); rl.connect(rg); rg.connect(out); rn.start(); nodes.push(rn);
-    }
-    if (wx === "storm") (function rumble() {
-      timers.rumble = setTimeout(function () { if (!hum) return; roomNoise(out, 3.5, "lowpass", 90, 0.22, 0, Math.random() - 0.5); rumble(); }, 15000 + Math.random() * 25000);
-    })();
     (function customer() {
-      timers.customer = setTimeout(function () { if (!hum) return; pickOne(CUSTOMERS)(out); customer(); }, 150000 + Math.random() * 210000);
+      timers.customer = setTimeout(function () { if (!hum) return; if (typeof atDoor === "undefined" || !atDoor) pickOne(CUSTOMERS)(out); customer(); }, 150000 + Math.random() * 210000);
     })();
-    hum = { out: out, tubes: tubes, nodes: nodes, timers: timers, wx: wx, level: level };
+    hum = { out: out, tubes: tubes, nodes: nodes, timers: timers, level: level };
     if (!quietStart) chime();
   }
   // a bank of lights switching off: a clunk, and the hum drops
   function lightsClunk(level) {
     if (prefs.sound && ac && ac.state === "running") { burst(0.08, "lowpass", 260, 0.5); tone(70, 0, 0.18, 0.12, "triangle"); }
-    if (hum) { hum.tubes.gain.setTargetAtTime(level, ac.currentTime, 0.08); hum.level = level; }
+    if (hum) { hum.level = level; hum.tubes.gain.setTargetAtTime(humTubeGain(level), ac.currentTime, 0.08); }
   }
   function stopHum() {
     if (!hum) return;
@@ -265,6 +270,7 @@
   }
   function sfx(kind) {
     if (!prefs.sound || !ac || ac.state !== "running") return;
+    buses().master.gain.setTargetAtTime(prefs.quiet ? 0.45 : 1, ac.currentTime, 0.02);
     if (kind === "tick") burst(0.03, "bandpass", 2600, 0.25);
     else if (kind === "clack") { burst(0.07, "lowpass", 900, 0.6); tone(150, 0, 0.12, 0.15, "triangle"); }
     else if (kind === "flip") { var f = burst(0.32, "bandpass", 600, 0.22); f.frequency.linearRampToValueAtTime(2400, ac.currentTime + 0.3); }
@@ -308,7 +314,21 @@
   function later(times, fn) { times.forEach(function (ms, i) { setTimeout(function () { if (ac && ac.state === "running" && prefs.sound) fn(i); }, ms); }); }
   function setSound(on) {
     prefs.sound = on; save("fnv-prefs", prefs); updateCounter();
-    if (on) { startHum(); if (landingOn && !entering) startAmbience(); }
-    else { stopHum(); stopAmbience(); }
+    setVolume();
+    if (on) startHum();
+    else stopHum();
+    if (typeof storeMusic === "function") storeMusic();
+  }
+  function cycleStoreSound() {
+    audioReady();
+    var next = WORLD.cycleSound();
+    prefs.sound = next !== "off";
+    prefs.quiet = next === "quiet";
+    save("fnv-prefs", prefs);
+    updateCounter();
+    setVolume();
+    if (prefs.sound) startHum(true); else stopHum();
+    if (typeof storeMusic === "function") storeMusic();
+    return next;
   }
 

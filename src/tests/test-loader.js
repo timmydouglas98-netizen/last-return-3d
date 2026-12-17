@@ -261,6 +261,64 @@ const asked = (r, ref) => r.fetched.some((u) => u.indexOf("/" + ref + "/app/stor
   check("idb: glitch still clears fails key", idbTv.local.getItem("fsn-boot-fails-video"), null);
   check("idb: glitch does not point fsn-good at uncached ref", JSON.parse(idbTv.local.getItem("fsn-good-video")).ref, "v3");
 
+  // branch-ref recovery: broken build on "main" rolls back after two strikes, then a fixed build on "main" recovers
+  const branchTv = { local: storage(), session: storage(), idb: makeIDB() };
+  publish("main", v1);
+  r = await boot(branchTv, github);
+  await ackBoot(branchTv, "video", "1.0");
+  publish("main", v2);
+  r = await boot(branchTv, github);
+  check("branch: broken v2 on main, first try", ver(r.shown), "2.0");
+  r = await boot(branchTv, github);
+  check("branch: broken v2 on main, second try", ver(r.shown), "2.0");
+  r = await boot(branchTv, github);
+  check("branch: rolls back to v1 after two failed starts on main", ver(r.shown), "1.0");
+  check("branch: main marked bad", branchTv.local.getItem("fsn-bad-ref-video"), "main");
+  publish("main", v3);
+  r = await boot(branchTv, github);
+  check("branch: fixed v3 on same branch ref main is not locked out", ver(r.shown), "3.0");
+  await ackBoot(branchTv, "video", "3.0");
+  check("branch: bad mark cleared once fixed v3 on main confirms", branchTv.local.getItem("fsn-bad-ref-video"), null);
+
+  // stalled IndexedDB open: idbGet timeout guard falls back to localStorage instead of hanging
+  const stalledTv = {
+    local: storage(),
+    session: storage(),
+    idb: { open() { return {}; } } // never fires onsuccess/onerror/onblocked
+  };
+  stalledTv.local.setItem("fsn-cache-video", v1);
+  github.offline = true;
+  r = await boot(stalledTv, github);
+  check("stalled idb: timeout guard falls back to localStorage cache", ver(r.shown), "1.0");
+  github.offline = false;
+
+  // fast intentional venue switch (>= 350ms): FSN.go flushes commitBoot instead of counting as a crash
+  const quickTv = { local: storage(), session: storage(), idb: makeIDB() };
+  publish("v1", v1);
+  await boot(quickTv, github);
+  await new Promise((resolve) => {
+    let nowMs = 10000;
+    const RealDate = Date;
+    class QuickDate extends RealDate {
+      static now() { return nowMs; }
+    }
+    const ctx = {
+      localStorage: quickTv.local, sessionStorage: quickTv.session,
+      location: { reload() { resolve(); }, href: "" },
+      document: { body: { style: {} }, documentElement: { style: {} } },
+      setTimeout: (f, ms) => setTimeout(f, ms >= 1000 ? 5000 : Math.min(ms || 0, 15)),
+      clearTimeout, JSON, Date: QuickDate, indexedDB: quickTv.idb
+    };
+    ctx.window = ctx;
+    vm.createContext(ctx);
+    vm.runInContext(bridgeJs + "\nFSN.ackBoot('video', '1.0');", ctx);
+    nowMs += 400; // >= 350ms but < 1000ms
+    vm.runInContext("FSN.go('street');", ctx);
+    setTimeout(resolve, 250);
+  });
+  check("fast switch (>=350ms): flushes pending boot confirmation", quickTv.local.getItem("fsn-boot-pending-video"), null);
+  check("fast switch (>=350ms): promotes release to good", JSON.parse(quickTv.local.getItem("fsn-good-video") || "{}").ref, "v1");
+
   console.log("Loader tests: " + passed + " passed, " + failed + " failed.");
   if (failed) process.exit(1);
 })();

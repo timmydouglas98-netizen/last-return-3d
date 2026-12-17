@@ -9,21 +9,7 @@
       <div class="painted" id="painted" aria-hidden="true">new releases</div>
       <div class="wposter" id="wp0" aria-hidden="true"></div>
       <div class="wposter" id="wp1" aria-hidden="true"></div>
-      <div class="marquee" id="marquee" aria-live="polite"><div class="mq-head" id="mqHead">NOW ON THE SHELF</div><div class="mq-rows" id="mqRows"></div></div>
       <div class="banner" id="banner" aria-hidden="true"><b>3</b><span>NIGHTS<br>$3.99</span><em>every new release</em></div>
-    </div>
-    <div class="crt-mount" id="crtMount">
-      <div class="crt">
-        <div class="screen" id="screen">
-          <div class="tv-still" id="tvStill"></div>
-          <div class="tv-frame" id="tvFrame"></div>
-          <div class="tv-card" id="tvCard"><span class="k">CHANNEL 3</span><span class="t">Friday Night Video</span><span class="s">Pick a tape to preview it here</span></div>
-          <canvas class="tv-noise" id="tvNoise" width="80" height="60"></canvas>
-          <div class="scan"></div>
-          <div class="tv-osd"><span id="osdL">STOP ■</span><span id="osdR"></span></div>
-        </div>
-        <div class="crt-base"><span class="brand">VIDEOVISION</span><span class="led"></span></div>
-      </div>
     </div>
   </div>
 
@@ -45,40 +31,26 @@
     <canvas class="carpet" id="carpet" aria-hidden="true"></canvas>
     <div class="floor-in">
       <nav class="counter" id="counter" aria-label="Counter">
-        <button class="btn" data-action="clerk"><span class="key" style="background:#e5484d"></span><span class="lab">Ask the clerk</span></button>
+        <button class="btn" data-action="clerk"><i class="fsn-ck r"></i><span class="lab">Ask the clerk</span></button>
         <button class="btn" data-action="search"><span class="lab">Search</span></button>
-        <button class="btn" data-action="rewind"><span class="key" style="background:#46a758"></span><span class="lab">Rewind Night</span><span class="val" id="rewindVal">OFF</span></button>
-        <button class="btn" data-action="returns"><span class="key" style="background:#ffd23f"></span><span class="lab">Return slot</span><span class="val" id="returnsVal">0</span></button>
+        <button class="btn" data-action="rewind"><i class="fsn-ck g"></i><span class="lab">Rewind Night</span><span class="val" id="rewindVal">OFF</span></button>
+        <button class="btn" data-action="returns"><i class="fsn-ck y"></i><span class="lab">Return slot</span><span class="val" id="returnsVal">0</span></button>
         <button class="btn" data-action="desk"><span class="lab">Front desk</span><span class="val" id="deskVal"></span></button>
       </nav>
       <div class="hint">
-        <span><kbd>◀ ▲ ▼ ▶</kbd> browse</span>
-        <span><kbd>OK</kbd> pick up a tape</span>
-        <span><kbd>▶</kbd> play it</span>
-        <span><kbd>BACK</kbd> back to shop</span>
-        <span class="status" id="status">Stocking the shelves…</span>
+        <span class="fsn-h"><kbd>◀ ▲ ▼ ▶</kbd>browse</span>
+        <span class="fsn-h"><kbd>OK</kbd>pick up a tape</span>
+        <span class="fsn-h"><kbd>▶</kbd>play it</span>
+        <span class="fsn-h"><kbd>BACK</kbd>step back</span>
+        <span class="fsn-h status" id="status">Stocking the shelves…</span>
       </div>
     </div>
   </div>
 </div>
 
-<div class="land" id="land" hidden>
-  <div class="land-zoom" id="landZoom"></div>
-  <div class="land-wx" id="landWx"><div class="wx-dim"></div><div class="wx-fog"></div><div class="wx-rain far"><i></i></div><div class="wx-rain near"><i></i></div><div class="wx-snow"><i></i></div><div class="wx-bolt" id="wxBolt"></div></div>
-  <div class="land-vig"></div>
-  <div class="land-flick"></div>
-  <div class="land-grain" id="landGrain"></div>
-  <div class="land-dust" id="landDust"><i></i><i></i></div>
-  <div class="land-flash"></div>
-  <div class="land-fade"></div>
-  <div class="land-clock" id="landClock"></div>
-  <div class="land-ui"><div class="land-press" id="landPress">Press OK to go inside</div><div class="land-status" id="landStatus">Stocking the shelves…</div></div>
-</div>
-<div class="iris" id="iris" aria-hidden="true"></div>
 <div class="overlay" id="overlay" hidden></div>
 <div class="rw-veil" id="rwVeil" aria-hidden="true" hidden></div>
 <div class="osk" id="osk" hidden></div>
-<div class="mood" aria-hidden="true"></div>
 <div class="night-veil" aria-hidden="true"></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <div class="demo" id="demo" hidden></div>

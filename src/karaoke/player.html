@@ -106,16 +106,22 @@
     toTV({ event: "snk-wrap-ready", api: false });
   }
 
+  var YT_ORIGIN_RE = /^https:\/\/www\.youtube(-nocookie)?\.com$/;
+  var ALLOWED_CMDS = {
+    playVideo: 1, pauseVideo: 1, seekTo: 1, setVolume: 1,
+    mute: 1, unMute: 1, unloadModule: 1, setOption: 1
+  };
   window.addEventListener("message", function (e) {
     if (e.source === window.parent) {
       var d = e.data;
       try { d = typeof d === "string" ? JSON.parse(d) : d; } catch (x) { d = null; }
-      if (mode === "raw" && fallbackFrame && fallbackFrame.contentWindow) {
-        try { fallbackFrame.contentWindow.postMessage(e.data, "https://www.youtube-nocookie.com"); } catch (x) {}
-      } else if (d && d.event === "command" && d.func) {
-        runCmd(d.func, d.args);
+      if (!d || typeof d !== "object") return;
+      if (d.event === "command" && typeof d.func === "string" && ALLOWED_CMDS[d.func]) {
+        runCmd(d.func, Array.isArray(d.args) ? d.args : []);
+      } else if (d.event === "listening" && mode === "raw" && fallbackFrame && fallbackFrame.contentWindow) {
+        try { fallbackFrame.contentWindow.postMessage(JSON.stringify({ event: "listening", id: 1, channel: "widget" }), "https://www.youtube-nocookie.com"); } catch (x) {}
       }
-    } else if (mode === "raw" && fallbackFrame && e.source === fallbackFrame.contentWindow) {
+    } else if (mode === "raw" && fallbackFrame && e.source === fallbackFrame.contentWindow && YT_ORIGIN_RE.test(String(e.origin))) {
       toTV(e.data);
     }
   });

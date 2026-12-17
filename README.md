@@ -1,21 +1,39 @@
 # Last Return • The Strip
 
-An experimental Samsung TV edition of Friday & Saturday Night. Two 3D shops, fixed viewpoints and a remote. Version 0.3.0 draws each scene at 960 × 540 with full-resolution menus. The renderer uses WebGL 1 with a single static batch and one moving batch. If WebGL is unavailable, the illustrated rooms remain playable. The CRT cycles through cover art. The walking demo lives in the prototype folder.
+An experimental Samsung TV edition of Friday & Saturday Night, set in **Pell Lake**: a small lake town where it's usually late, often foggy and sometimes snowing. Two 3D shops face a parking lot under string lights. The video store and the karaoke bar are the real apps; the town around them is the comfort.
+
+Pell Lake keeps the real time of day but its own sun, so it gets dark around half past four in December. It also keeps its own weather, worked out from the date so every room agrees. Lamps, windows and signs stay lit after dark, the moon shows its real phase, and fog settles late at night. On a rare night something is slightly off: the payphone rings around 3am, a tape turns up in the return slot that nobody rented, or the clerk isn't at the counter for a while. When you leave, the night log shows what you rented and sang.
+
+Each 3D scene is drawn at 640 × 360 in 15-bit colour with ordered dithering and nearest-neighbour textures, then scaled up, with a full-resolution interface over it. The renderer uses WebGL 1 with one static batch and one moving batch. If WebGL is unavailable, the illustrated rooms remain playable.
 
 ## On the TV
 
-In TizenBrew, add the GitHub module `timmydouglas98-netizen/last-return-3d`. If you already have the walking demo, refresh the module and reopen it. Look for **Last Return • The Strip**. Keep the original Friday & Saturday Night installed.
+In TizenBrew, add the GitHub module `timmydouglas98-netizen/last-return-3d`. Look for **Last Return • The Strip**. Keep the original Friday & Saturday Night installed.
 
-- Left and Right cycle through every destination. Up and Down jump between nearby objects. OK opens the highlighted object. Back closes a panel or steps outside. Press Back twice on the street to exit.
-- On the street, Blue toggles sound. After 20 seconds the labels fade. Use an arrow to bring them back.
-- Friday Night Video has a front desk for your Stremio sign-in and settings. Browse the shelves, search by actor or title, get a clerk pick, choose a year for Rewind Night, or revisit the return slot. Use the back office for player controls and diagnostics.
-- At Saturday Night Karaoke, choose a song from the binder, check Up next, or scan the Phone requests code. The service bell opens settings. The queue survives trips across the street in the same session.
+- The first time you arrive on a new day (a Pell Lake day starts at 5am), the day gets its card: the weekday, the sky, a notice from the Pell Lake Courier and a line about last time. Any button lets the day begin.
+- Mr. Hale walks Biscuit along the Strip at 5:05, 7:42 and 10:18 every evening, whatever the weather short of a storm.
+- Left and Right look around. Up and Down jump between nearby things. OK chooses. Back closes a panel or steps outside. On the street, Back shows the night log; press it again to leave.
+- Blue cycles the sound everywhere: on, quiet, off. It's one setting for the whole strip.
+- The clock in the top right is always there. After 20 seconds the rest of the interface fades; any button brings it back.
+- Friday Night Video has a front desk for your Stremio sign-in and settings, including **Outside**: the weather (Pell Lake's own, your real local weather, or always one kind), the time (real clock, always dusk or always night) and decorations.
+- At Saturday Night Karaoke, choose a song from the binder, check Up next, or scan the Phone requests code. The service bell opens the bar's settings. The queue survives trips across the street in the same session.
 
-Local settings and sign-in are separate from the original app. Signing in to the same Stremio account shares cloud library and viewing activity. Live catalogues, add-ons and online karaoke require internet access. Phone requests and embedded playback reuse the original project's hosted companion pages. Phone requests use the ntfy.sh relay.
+Local settings and sign-in are separate from the original app. Signing in to the same Stremio account shares cloud library and viewing activity. Live catalogues, add-ons and online karaoke need internet access. Phone requests and embedded playback reuse the original project's hosted companion pages. This repo's own phone songbook (with Sync and Swap) reaches phones once GitHub Pages is switched on for it (Settings > Pages > main, root); then change `REPO` in `src/karaoke/app.js` and rebuild. Phone requests use the ntfy.sh relay.
+
+## The look
+
+Everything shares `src/shared/look.css`: the palette, the PS1 window (dark glass, a cream rule, pixel type) and the remote-button hints. There are two faces, both embedded from `src/shared/fonts` under the SIL Open Font License:
+
+- **LR Dot** (DotGothic16, trimmed by `src/tools/make-dot-font.py`) for all interface text. It's a 16-pixel design, so it's sharpest at 32px for reading and 48px for titles on the 1920 × 1080 stage.
+- **LR Sign** (Cormorant Garamond) for painted and neon signs only.
+
+Things you'd hold in your hand stay paper: tape boxes, request slips, receipts and the binder. Everything else is a window. The amber ▶ is the cursor.
+
+`src/shared/world.js` owns the town: its clock, sun, weather, the rare odd moments, the Courier's notices and tomorrow's forecast, Mr. Hale's walks, the shared sound setting and the night log (last night's is kept for the day card). `src/scenes/score.js` is the original score; its beat is counted from the wall clock, so it carries on across rooms instead of restarting.
 
 ## On a computer
 
-Open app/index.html for a local preview. Use arrows, Enter and Escape, or click a room marker. TV playback needs a compatible device. For local development serve the folder and open app/street.html directly to bypass the network updater.
+Open app/index.html for a local preview. Use arrows, Enter and Escape, or click a room marker. On the street, B toggles sound. TV playback needs a compatible device. For local development serve the folder and open app/street.html directly to bypass the network updater.
 
 ## Build and publish
 

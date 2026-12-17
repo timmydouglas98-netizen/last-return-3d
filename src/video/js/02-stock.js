@@ -42,9 +42,22 @@
   function strList(a, max) { return (Array.isArray(a) ? a : []).filter(function (x) { return typeof x === "string" && x.length < 300; }).slice(0, max); }
   function fixPrefs(p) {
     ["sound", "quiet", "trailers", "vhs", "staffSeen", "noAutoNext", "previews", "stillsOnTV", "calm"].forEach(function (k) { if (p[k] !== undefined && typeof p[k] !== "boolean") delete p[k]; });
-    ["storeName", "server", "atmos", "nextEp", "subSize", "subPos", "outside", "wxMode", "pick", "audioLang", "subLang", "lastSubLang", "memberName", "memberSince", "remux", "deco"].forEach(function (k) { if (p[k] !== undefined && typeof p[k] !== "string") delete p[k]; });
+    ["storeName", "server", "atmos", "nextEp", "subSize", "subPos", "outside", "wxMode", "time", "sky", "pick", "audioLang", "subLang", "lastSubLang", "memberName", "memberSince", "remux", "deco"].forEach(function (k) { if (p[k] !== undefined && typeof p[k] !== "string") delete p[k]; });
+    // 0.25: Pell Lake. A pinned weather carries over; "live" and the old front-door setting give way to the town's own sky and the real clock
+    if (p.sky === undefined && p.wxMode && p.wxMode !== "live") p.sky = p.wxMode;
+    delete p.wxMode; delete p.outside;
+    if (p.time && ["clock", "dusk", "night"].indexOf(p.time) === -1) delete p.time;
+    if (p.sky && ["town", "live", "clear", "cloudy", "overcast", "fog", "drizzle", "rain", "storm", "snow"].indexOf(p.sky) === -1) delete p.sky;
+    if (p.deco === "xmas") p.deco = "holiday";
+    if (p.deco === "none") p.deco = "off";
+    if (p.deco && ["auto", "off", "halloween", "holiday", "winter", "summer", "date"].indexOf(p.deco) === -1) delete p.deco;
+    if (p.pick && ["4k-sdr", "best", "1080"].indexOf(p.pick) === -1) delete p.pick;
+    if (p.nextEp && ["auto", "ask", "off"].indexOf(p.nextEp) === -1) delete p.nextEp;
     if (p.storeName) p.storeName = p.storeName.slice(0, 60);
-    if (p.server && !parseUrl(p.server)) p.server = "";
+    if (p.server) {
+      var su = parseUrl(p.server);
+      if (!su || !/^https?:$/.test(su.protocol) || !su.hostname || su.username || su.password) p.server = "";
+    }
     p.recentSearches = strList(p.recentSearches, 6);
     if (!isObj(p.subOffsets)) p.subOffsets = {};
     Object.keys(p.subOffsets).forEach(function (k) { if (!numIn(p.subOffsets[k], -600000, 600000)) delete p.subOffsets[k]; });
@@ -80,7 +93,7 @@
   function saveSeenSoon() { clearTimeout(seenT); seenT = setTimeout(function () { save("fnv-seen", seen); }, 3000); }
   // the first screenful of an aisle you've walked into: one more day on show for each of those tapes
   function noteShown(key) {
-    if (!live || onSample || landingOn || rewindYear() || !RANKED[key] || key === "hold" || key === "rewind") return;
+    if (!live || onSample || rewindYear() || !RANKED[key] || key === "hold" || key === "rewind") return;
     var list = aisleList(key), today = dayNo(), dirty = false;
     for (var i = 0; i < list.length && i < 18; i++) {
       var id = list[i].id, e = seen[id];
@@ -151,7 +164,7 @@
     if (!u || u.username || u.password) return false;
     return u.protocol === "https:" || (u.protocol === "http:" && lanHost(u.hostname));
   }
-  function cssUrl(u) { return "url('" + String(u || "").replace(/'/g, "%27").replace(/[\n\r]/g, "") + "')"; }
+  function cssUrl(u) { return "url('" + String(u || "").replace(/\\/g, "%5C").replace(/'/g, "%27").replace(/\)/g, "%29").replace(/[\n\r]/g, "") + "')"; }
   function getJSON(url, ms) {
     return new Promise(function (resolve, reject) {
       var done = false, ctl = window.AbortController ? new AbortController() : null;
@@ -324,7 +337,7 @@
     var films = [2, 3, 4, 5].map(function (n) { return eraFeed("movie", ry - n); }), shows = [0, 1, 2, 3, 4].map(function (n) { return eraFeed("series", ry - n); });
     pg.feeds = pg.feeds.concat(films, shows); pg.oldest = ry - 5;
     var settle = function () {
-      if (rewindY !== ry || modal || P || rewinding || landingOn) return;
+      if (rewindY !== ry || modal || P || rewinding) return;
       renderSigns(); refreshShelvesInPlace(); rebuildRows(); clampFocus(); applyFocus(true);
     };
     eraPull(ry, films, "movie").then(settle);
@@ -454,9 +467,29 @@
     if (el) { el.classList.add("focused"); if (el.classList.contains("tape")) loadCover(el); }
   }
   // Fuller details (synopsis, cast, director, IMDb rating, trailer) for the back of the box.
+  // Bounded LRU cache so long TV sessions never accumulate unbounded metadata in RAM.
+  var META_CACHE_MAX = 120, metaOrder = [];
+  function touchMetaOrder(id) {
+    var idx = metaOrder.indexOf(id);
+    if (idx !== -1) metaOrder.splice(idx, 1);
+    metaOrder.push(id);
+  }
+  function setMetaCache(id, val) {
+    metaCache[id] = val;
+    touchMetaOrder(id);
+    while (metaOrder.length > META_CACHE_MAX) {
+      var old = metaOrder.shift();
+      if (old !== id) delete metaCache[old];
+    }
+  }
+  function delMetaCache(id) {
+    delete metaCache[id];
+    var idx = metaOrder.indexOf(id);
+    if (idx !== -1) metaOrder.splice(idx, 1);
+  }
   function getMeta(it) {
     var mc = metaCache[it.id];
-    if (mc && !(mc.failedAt && Date.now() - mc.failedAt > 60000)) return Promise.resolve(mc);
+    if (mc && !(mc.failedAt && Date.now() - mc.failedAt > 60000)) { touchMetaOrder(it.id); return Promise.resolve(mc); }
     var base = {
       description: it.blurb || "", director: arr(it.director), cast: it.cast || [],
       imdbRating: "", runtime: it.runtime ? it.runtime + " min" : "", trailers: [], background: "", videos: []
@@ -466,7 +499,7 @@
       for (var se = 1; se <= 2; se++) for (var ep = 1; ep <= 6; ep++)
         base.videos.push({ id: it.id + ":" + se + ":" + ep, season: se, episode: ep, title: "Episode " + ep, overview: "" });
     }
-    if (!live) { metaCache[it.id] = base; return Promise.resolve(base); }
+    if (!live) { setMetaCache(it.id, base); return Promise.resolve(base); }
     if (metaFlights[it.id]) return metaFlights[it.id];
     var isImdb = /^tt\d+$/.test(it.id), type = it.type === "series" ? "series" : "movie", url;
     if (isImdb) {
@@ -475,7 +508,7 @@
       var ad = (installedAddons || []).filter(function (a) {
         return a && addonOK(a.transportUrl) && addonHas(a, "meta", type, it.id);
       })[0];
-      if (!ad) { if (installedAddons && installedAddons.length) metaCache[it.id] = base; return Promise.resolve(base); }
+      if (!ad) { if (installedAddons && installedAddons.length) setMetaCache(it.id, base); return Promise.resolve(base); }
       url = addonBase(ad.transportUrl) + "/meta/" + type + "/" + idPath(it.id) + ".json";
     }
     var id0 = it.id;
@@ -502,8 +535,8 @@
       if (!it.year) it.year = parseInt(m.releaseInfo || m.year, 10) || 0;
       if (!it.blurb && d.description) it.blurb = d.description;
       if (!it.runtime) it.runtime = parseInt(m.runtime, 10) || 0;
-      metaCache[it.id] = d; return d;
-    }, function (e) { delete metaFlights[id0]; base.failedAt = Date.now(); metaCache[it.id] = base; diag.err("Details for " + it.name + " didn't load", e); return base; });
+      setMetaCache(it.id, d); return d;
+    }, function (e) { delete metaFlights[id0]; base.failedAt = Date.now(); setMetaCache(it.id, base); diag.err("Details for " + it.name + " didn't load", e); return base; });
   }
   var metaFlights = {};
 

@@ -1,30 +1,72 @@
-.lr-room{position:absolute;left:0;top:0;width:1920px;height:1080px;overflow:hidden;background:#080910 center/cover no-repeat;color:#fff8dc;font:36px/1 VT323,monospace;user-select:none;transform-origin:0 0;text-shadow:0 3px 5px #05030b}
-.lr-room *{box-sizing:border-box}
-.lr-room .lr-air,.lr-room .lr-vignette,.lr-room .lr-chrome{position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none}
-.lr-vignette{background:radial-gradient(ellipse at center,transparent 50%,rgba(0,0,10,.44)),repeating-linear-gradient(transparent 0,transparent 3px,#10091a13 3px,#10091a13 4px)}
-.lr-chrome{background:linear-gradient(#05051899,transparent 18%,transparent 69%,#060513e8);transition:opacity .6s}
-.lr-header,.lr-bottom{position:absolute;left:4.2%;right:4.2%;display:flex;align-items:center;justify-content:space-between}
-.lr-header{top:5.7%;letter-spacing:2px;font-size:35px}
-.lr-header strong{font:inherit;text-transform:uppercase}
-.lr-header strong:before{display:inline-block;content:"";width:13px;height:22px;transform:skew(-26deg);background:#ffd36a;box-shadow:19px 0 #ffd36a,38px 0 #ffd36a;margin-right:59px}
-.lr-bottom{bottom:5.2%;align-items:flex-end}
-.lr-label{font:500 53px/1.14 Oswald,sans-serif;letter-spacing:-.6px;text-shadow:0 3px 6px #090515}
-.lr-sub{color:#efdaae;font:33px VT323;margin-top:9px}
-.lr-room button{border:0;font:inherit;text-shadow:inherit;color:inherit;background:transparent;cursor:pointer;outline:none;padding:10px;pointer-events:auto}
-.lr-room .lr-pin{position:absolute;transform:translate(-50%,-50%);display:flex;align-items:center;flex-direction:column;justify-content:center;min-width:151px;height:110px;white-space:nowrap;transition:opacity .35s}
-.lr-pin i{display:block;width:19px;height:19px;transform:rotate(45deg);background:#ffefd2;border:3px solid #281e1c;box-shadow:0 0 0 2px #fff4c5a1,2px 3px 6px #000}
-.lr-pin span{position:absolute;bottom:72%;padding:4px 14px 6px;color:#fff4df;background:rgba(10,9,20,.8);font:32px/1 VT323;border-radius:3px}
-.lr-pin.on span{background:#ffdc78;color:#191426;text-shadow:none;box-shadow:0 3px 0 #805126;font-size:39px}
-.lr-pin.on i{background:#ffdf73;box-shadow:0 0 0 3px #ffdc78,0 0 26px #ffbd3f;animation:lrPulse 2.25s ease-in-out infinite}
-.lr-room .lr-door{width:840px;height:510px;justify-content:flex-end}
-.lr-door i{margin-bottom:2px}.lr-door:not(.on) i{opacity:.42}
-.lr-door.on:after{content:'';position:absolute;bottom:45px;width:280px;height:300px;background:radial-gradient(ellipse,#ffcc7221,transparent 70%)}
-.lr-controls{font-size:34px;white-space:nowrap;pointer-events:auto}
-.lr-controls b{font:inherit;color:#ffdc78;border:2px solid #ffdc78;padding:0 9px;border-radius:5px;margin-right:10px}
-.lr-controls button{margin-left:14px}
-.lr-controls button:hover{color:#ffdc78}
-.lr-rest .lr-chrome,.lr-rest .lr-pin{opacity:0}
-.lr-room.lr-rest{cursor:none}
-.lr-room.lr-leave{opacity:0;transition:opacity .25s}
-@keyframes lrPulse{50%{transform:translateY(-6px) rotate(45deg) scale(1.12)}}
-@media(prefers-reduced-motion:reduce){.lr-pin.on i{animation:none}}
+/* ---------- a fixed-camera room: the 3D view, then the HUD over it ----------
+   Place name top left, the Pell Lake clock top right, one window along the bottom for what you're looking at and
+   which buttons do what. Picks in the scene are small diamonds; the chosen one gets the bobbing cursor and a name tab. */
+.lr-room { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; background: #000 center/cover no-repeat;
+  color: var(--lr-text); font: 32px/1.25 var(--lr-ui); -webkit-user-select: none; user-select: none; transform-origin: 0 0; }
+.lr-room * { box-sizing: border-box; }
+.lr-town { visibility: hidden; position: absolute; left: 0; top: 0; width: 100%; height: 100%; image-rendering: pixelated; }
+.lr-room .lr-air, .lr-room .lr-vignette, .lr-room .lr-hud { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; }
+.lr-room .lr-air { image-rendering: pixelated; }
+.lr-vignette { background: linear-gradient(rgba(4, 6, 14, .55), rgba(4, 6, 14, 0) 16%, rgba(4, 6, 14, 0) 72%, rgba(4, 6, 14, .62)); }
+.lr-hud { transition: opacity .6s; }
+
+/* top left: where you are */
+.lr-place { position: absolute; left: 96px; top: 56px; padding: 10px 26px 12px; }
+.lr-place small { display: block; font-size: 24px; letter-spacing: 2px; color: var(--lr-dim); text-transform: uppercase; }
+.lr-place b { display: block; font-weight: 400; font-size: 48px; line-height: 1.1; color: var(--lr-text); }
+
+/* top right: the clock, always there */
+.lr-clock { position: absolute; right: 96px; top: 56px; padding: 12px 26px 12px; text-align: right; }
+.lr-clock .d { display: block; font-size: 24px; letter-spacing: 2px; color: var(--lr-dim); }
+.lr-clock .t { display: block; font-size: 48px; line-height: 1.1; color: var(--lr-amber); }
+.lr-clock .w { display: block; font-size: 24px; letter-spacing: 2px; color: var(--lr-text); }
+
+/* bottom: what you're looking at, and the buttons */
+.lr-box { position: absolute; left: 96px; right: 96px; bottom: 56px; min-height: 154px; padding: 22px 36px 20px 76px; pointer-events: auto; }
+.lr-label { font-size: 48px; line-height: 1.15; color: var(--lr-amber); padding-right: 540px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lr-label:before { content: "▶"; position: absolute; left: 30px; font-size: 32px; line-height: 72px; color: var(--lr-amber); animation: lrBlink 1s steps(1) infinite; }
+.lr-sub { font-size: 32px; line-height: 1.35; color: var(--lr-text); margin-top: 6px; min-height: 43px; }
+.lr-controls { position: absolute; right: 30px; top: 24px; font-size: 24px; letter-spacing: 2px; color: var(--lr-dim); white-space: nowrap; }
+.lr-controls button { margin-left: 22px; }
+.lr-controls button:hover, .lr-controls button:hover kbd { color: var(--lr-amber); border-color: var(--lr-amber); }
+.lr-controls .fsn-h { margin: 0; }
+
+.lr-room button { border: 0; font: inherit; text-shadow: inherit; color: inherit; background: transparent; cursor: pointer; outline: none; padding: 0; pointer-events: auto; }
+
+/* picks in the scene */
+.lr-room .lr-pin { position: absolute; width: 120px; height: 120px; margin: -60px 0 0 -60px; display: block; transition: opacity .35s; }
+.lr-pin i { position: absolute; left: 50%; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; transform: rotate(45deg);
+  background: var(--lr-text); border: 2px solid var(--lr-ink); opacity: .72; box-shadow: 0 0 0 2px rgba(5, 7, 12, .35); }
+.lr-pin.on i { background: var(--lr-amber); opacity: 1; width: 18px; height: 18px; margin: -9px 0 0 -9px; box-shadow: 0 0 18px 4px rgba(242, 178, 92, .55); }
+/* the cursor: a down-pointing triangle bobbing over the pick, on twos like a PS1 menu */
+.lr-pin.on:before { content: "▼"; position: absolute; left: 0; right: 0; top: 4px; text-align: center; font-size: 32px; color: var(--lr-amber);
+  text-shadow: 2px 0 0 var(--lr-ink), -2px 0 0 var(--lr-ink), 0 2px 0 var(--lr-ink), 0 -2px 0 var(--lr-ink), 3px 3px 0 var(--lr-ink); animation: lrBob .9s steps(2) infinite; }
+@keyframes lrBob { 50% { transform: translateY(8px); } }
+.lr-pin span { display: none; position: absolute; left: 50%; bottom: 112px; transform: translateX(-50%); white-space: nowrap;
+  padding: 4px 16px 6px; font-size: 32px; line-height: 1.2; }
+.lr-pin.on span { display: block; }
+.lr-pin-l span { left: 16px; transform: none; }
+.lr-pin-r span { left: auto; right: 16px; transform: none; }
+/* the street's two doors: no names on them (the shops have their own signs); the hit area covers the shopfront */
+.lr-room .lr-door { width: 520px; height: 420px; margin: -210px 0 0 -260px; }
+.lr-door i { top: 50%; }
+.lr-door.on:before { top: 150px; }
+.lr-door.on span { display: none; }
+
+/* quiet: after a while the HUD steps back, but the clock stays */
+.lr-place { transition: opacity .3s ease-out, transform .3s ease-out; }
+.lr-box { transition: opacity .3s ease-out .18s, transform .3s ease-out .18s; }
+.lr-arrive .lr-place { opacity: 0; transform: translateY(-6px); transition: none; }
+.lr-arrive .lr-box { opacity: 0; transform: translateY(8px); transition: none; }
+.lr-rest .lr-place, .lr-rest .lr-box, .lr-rest .lr-pin { opacity: 0; transition: opacity 1.2s; }
+.lr-room.lr-rest { cursor: none; }
+.lr-room.lr-close .lr-pin, .lr-room.lr-close .lr-hud { opacity: 0; transition: opacity .17s; }
+@media (prefers-reduced-motion: reduce) {
+  .lr-pin.on:before, .lr-label:before { animation: none; }
+  .lr-place, .lr-box { transition: none; transform: none; }
+  .lr-arrive .lr-place, .lr-arrive .lr-box { opacity: 1; transform: none; transition: none; }
+}
+html.calm .lr-pin.on:before, html.calm .lr-label:before { animation: none; }
+html.calm .lr-place, html.calm .lr-box { transition: none; transform: none; }
+html.calm .lr-arrive .lr-place, html.calm .lr-arrive .lr-box { opacity: 1; transform: none; transition: none; }
+.lr-covered .lr-box, .lr-covered .lr-pin, .lr-covered .lr-place { opacity: 0; transition: opacity .15s; }

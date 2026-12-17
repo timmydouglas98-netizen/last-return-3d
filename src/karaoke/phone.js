@@ -54,16 +54,19 @@
     if (s.now) {
       var offTxt = typeof s.now.off === "number" && Math.abs(s.now.off) >= 0.01 ? " (" + (s.now.off > 0 ? "+" : "") + s.now.off.toFixed(1) + "s)" : "";
       h += '<div class="k">Now singing</div><div class="now">' + esc(s.now.s) + "<small>" + esc(s.now.t) + " — " + esc(s.now.a) + esc(offTxt) + "</small></div>" +
-        '<div class="stage-bar"><button type="button" data-st="nudge" data-d="-1">−0.1s</button>' +
+        '<div class="stage-bar">' +
+        '<button type="button" data-st="nudge" data-d="-1">-0.1s</button>' +
         '<button type="button" data-st="pause">' + (s.now.playing ? "Pause" : "Resume") + '</button>' +
         '<button type="button" data-st="nudge" data-d="1">+0.1s</button>' +
-        '<button type="button" class="cheer" data-st="cheer">Cheer ♪</button></div>';
+        '<button type="button" data-st="sync">Sync line</button>' +
+        '<button type="button" data-st="swap">Swap tape</button>' +
+        '<button type="button" class="cheer" data-st="cheer">Cheer</button></div>';
     }
     if (s.q && s.q.length) {
       h += '<div class="k"' + (s.now ? ' style="margin-top:12px"' : "") + ">Up next</div><ol>" + s.q.map(function (q) { return "<li>" + esc(q.s) + "<small>" + esc(q.t) + " — " + esc(q.a) + "</small></li>"; }).join("") + "</ol>";
       if (s.n > s.q.length) h += '<p class="sm">…and ' + (s.n - s.q.length) + " more.</p>";
     } else if (!s.now) h += '<div class="k">Up next</div><p class="sm" style="margin-bottom:0">Nobody on the list yet. Yours could be first.</p>';
-    if (!s.key) h += '<p class="sm" style="margin-bottom:0">The TV’s jukebox key isn’t set yet, so only the house song will play. Tap the cog to send one.</p>';
+    if (!s.key) h += '<p class="sm" style="margin-bottom:0">The TV’s jukebox key isn’t set yet, so only the house song will play. Tap Settings to send one.</p>';
     $("upnext").innerHTML = h; $("upnext").hidden = false;
   }
 
@@ -177,8 +180,20 @@
     else if (t.id === "sendKey") sendKey();
     else if ((el = t.closest("[data-st]"))) {
       var cmd = el.getAttribute("data-st"), dir = +(el.getAttribute("data-d") || 0);
+      var orig = el.getAttribute("data-orig") || el.textContent;
+      el.setAttribute("data-orig", orig);
+      if (el._sentT) clearTimeout(el._sentT);
+      el.textContent = "Sent";
+      el.classList.add("sent");
+      el._sentT = setTimeout(function () {
+        el.classList.remove("sent");
+        if (el.getAttribute("data-orig")) el.textContent = el.getAttribute("data-orig");
+        el._sentT = null;
+      }, 900);
       send({ t: "stage", cmd: cmd, dir: dir }).catch(function () {});
       if (cmd === "cheer") toast("Sent a cheer to the stage!", "The bar", 1500);
+      else if (cmd === "sync") toast("Synced current lyric line.", "The bar", 1500);
+      else if (cmd === "swap") toast("Swapping to the next tape…", "The bar", 1800);
     }
     else if (t.id === "forget") { ldel("snk-phone-pair"); try { history.replaceState(null, "", location.pathname); } catch (x) {} location.reload(); }
   });
@@ -197,5 +212,10 @@
     lastHello = Date.now(); send({ t: "hello" }).catch(function () {});
   }
   window.addEventListener("hashchange", start);
-  document.addEventListener("visibilitychange", function () { if (!document.hidden && pair && Date.now() - lastHello > 60000) { lastHello = Date.now(); send({ t: "hello" }).catch(function () {}); } });
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden && pair) {
+      if (line && line.reconnect) line.reconnect();
+      if (Date.now() - lastHello > 60000) { lastHello = Date.now(); send({ t: "hello" }).catch(function () {}); }
+    }
+  });
   start();

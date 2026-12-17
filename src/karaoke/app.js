@@ -1,4 +1,4 @@
-  var APP_VERSION = "0.9.0", APP_DATE = "17 Dec 2026";
+  var APP_VERSION = "0.10.1", APP_DATE = "17 Dec 2026";
   // Optional unlisted YouTube click-track video ID (clicks every 0.8s from 2.000s) for YouTube Sound Check
   var CHECK_YT_ID = "";
   function $(id) { return document.getElementById(id); }
@@ -18,13 +18,21 @@
   if (!Array.isArray(prefs.singers)) prefs.singers = [];
   if (typeof prefs.ytKey !== "string") prefs.ytKey = "";
   if (typeof prefs.phone !== "boolean") prefs.phone = true;
-  // the lights: a dimmer over the whole screen, for evenings when the TV is the brightest thing in the room
+  // the lights: a dimmer over the whole screen, honoring Pell Lake's clock & pinned dusk/night mode
+  function shouldDim() {
+    var m = typeof WORLD !== "undefined" && WORLD.mode ? WORLD.mode() : "";
+    if (m === "night" || m === "sunset") return true;
+    var h = new Date().getHours();
+    return h >= 20 || h < 6;
+  }
   var LIGHTS = {
-    evening: { n: "Dim from 8pm to 6am", next: "dim", lvl: function () { var h = new Date().getHours(); return h >= 20 || h < 6 ? 0.3 : 0; } },
+    evening: { n: "Auto (after dark)", next: "dim", lvl: function () { var m = typeof WORLD !== "undefined" && WORLD.mode ? WORLD.mode() : ""; if (m === "sunset") return 0.22; return shouldDim() ? 0.3 : 0; } },
     dim: { n: "Dim", next: "dimmer", lvl: function () { return 0.3; } },
     dimmer: { n: "Dimmer", next: "full", lvl: function () { return 0.48; } },
     full: { n: "Bright", next: "evening", lvl: function () { return 0; } }
   };
+  if (prefs.lights === "off") prefs.lights = "full";
+  else if (prefs.lights === "on") prefs.lights = "dim";
   if (!LIGHTS[prefs.lights]) prefs.lights = "evening";
   if (typeof prefs.fair !== "boolean") prefs.fair = true;
   // Split audio delay calibration: YouTube (lagYT) vs Web Audio house band (lagWA), migrating legacy prefs.lag
@@ -35,7 +43,6 @@
   function activeLag(kind) { return kind === "yt" ? prefs.lagYT : prefs.lagWA; }
   function applyLights() { var el = document.getElementById("dimmer"); if (el) el.style.opacity = String(LIGHTS[prefs.lights].lvl()); }
   function savePrefs() { store.set("snk-prefs", prefs); }
-  function fnvName() { var p = store.get("fnv-prefs", null); return p && typeof p.storeName === "string" && p.storeName.trim() ? p.storeName.trim().slice(0, 40) : "Friday Night Video"; }
   var wall = store.get("snk-wall", []), songMemo = store.get("snk-songs", {}), songShifts = store.get("snk-shifts", {}), slipNo = store.get("snk-slipno", 141);
   function pruneObj(obj, max) {
     if (!obj || typeof obj !== "object") return;
@@ -46,7 +53,7 @@
   }
   function rememberQueue(){try{sessionStorage.setItem("lr-queue", JSON.stringify(queue.map(function(q){return {song:q.song,singer:q.singer,singer2:q.singer2,mode:q.mode,phone:q.phone}})))}catch(e){}}
   function restoreQueue(){try{var a=JSON.parse(sessionStorage.getItem("lr-queue"));return Array.isArray(a)?a.filter(function(q){return q && q.song && typeof q.song.t==="string" && typeof q.singer==="string"}).slice(0,40):[]}catch(e){return []}}
-  var queue = restoreQueue(), SC = "out", S = null;   // S: the song on stage
+  var queue = restoreQueue(), SC = "bar", S = null;   // S: the song on stage
 
   // ---------- IndexedDB lyrics cache (snk-lyrics) ----------
   var lrcDb = null, lrcDbWait = null;
@@ -96,7 +103,7 @@
   }
 
   // ---------- sound ----------
-  var ac = null, noiseBuf = null, ambNode = null;
+  var ac = null, noiseBuf = null;
   function housePaused() { return !!(S && S.player && S.player.kind === "house" && !S.player.playing()); }
   function audioReady() {
     if (!ac) { var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return false; try { ac = new AC(); } catch (e) { return false; } }
@@ -122,37 +129,32 @@
     s.connect(f); f.connect(g); g.connect(ac.destination); s.start(t0, Math.random() * 3); s.stop(t0 + dur + 0.05);
     return f;
   }
+  function soundLabel() {
+    var s = WORLD.sound();
+    return s === "quiet" ? "Quiet" : s === "off" ? "Off" : "On";
+  }
   function sfx(kind) {
-    if (!prefs.sound || !ac || ac.state !== "running") return;
-    if (kind === "tick") burst(0.03, "bandpass", 2600, 0.2);
-    else if (kind === "tap") { burst(0.025, "bandpass", 3200, 0.14); tone(1800, 0, 0.05, 0.025); }
-    else if (kind === "flip") { var f = burst(0.3, "bandpass", 600, 0.2); f.frequency.linearRampToValueAtTime(2400, ac.currentTime + 0.28); }
-    else if (kind === "slide") { var sl = burst(0.4, "bandpass", 300, 0.16); sl.frequency.linearRampToValueAtTime(900, ac.currentTime + 0.36); }
-    else if (kind === "bell") { tone(2210, 0, 1.1, 0.05); tone(5480, 0, 0.45, 0.014); tone(3310, 0.002, 0.7, 0.016); }
-    else if (kind === "door") { tone(1318, 0, 0.9, 0.06); tone(1046, 0.28, 1.2, 0.06); }
-    else if (kind === "stamp") { burst(0.07, "lowpass", 900, 0.6); tone(150, 0, 0.12, 0.15, "triangle"); }
-    else if (kind === "close") burst(0.05, "bandpass", 800, 0.16);
-    else if (kind === "score") { tone(880, 0, 0.08, 0.05, "square"); }
-    else if (kind === "pip") { tone(1320, 0, 0.14, 0.06, "square"); }
-    else if (kind === "ta-da") { [523, 659, 784, 1047].forEach(function (n, i) { tone(n, i * 0.09, 0.5, 0.05, "triangle"); }); }
+    var ws = WORLD.sound();
+    if (ws === "off" || !ac || ac.state !== "running") return;
+    var v = ws === "quiet" ? 0.45 : 1;
+    if (kind === "tick") burst(0.03, "bandpass", 2600, 0.2 * v);
+    else if (kind === "tap") { burst(0.025, "bandpass", 3200, 0.14 * v); tone(1800, 0, 0.05, 0.025 * v); }
+    else if (kind === "flip") { var f = burst(0.3, "bandpass", 600, 0.2 * v); f.frequency.linearRampToValueAtTime(2400, ac.currentTime + 0.28); }
+    else if (kind === "slide") { var sl = burst(0.4, "bandpass", 300, 0.16 * v); sl.frequency.linearRampToValueAtTime(900, ac.currentTime + 0.36); }
+    else if (kind === "bell") { tone(2210, 0, 1.1, 0.05 * v); tone(5480, 0, 0.45, 0.014 * v); tone(3310, 0.002, 0.7, 0.016 * v); }
+    else if (kind === "stamp") { burst(0.07, "lowpass", 900, 0.6 * v); tone(150, 0, 0.12, 0.15 * v, "triangle"); }
+    else if (kind === "close") burst(0.05, "bandpass", 800, 0.16 * v);
+    else if (kind === "score") { tone(880, 0, 0.08, 0.05 * v, "square"); }
+    else if (kind === "pip") { tone(1320, 0, 0.14, 0.06 * v, "square"); }
+    else if (kind === "ta-da") { [523, 659, 784, 1047].forEach(function (n, i) { tone(n, i * 0.09, 0.5, 0.05 * v, "triangle"); }); }
     else if (kind === "applause") {
       var s = ac.createBufferSource(); s.buffer = noise(ac); s.loop = true;
       var bp = ac.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.value = 2200; bp.Q.value = 0.6;
-      var g = ac.createGain(), t = ac.currentTime; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.16, t + 0.5); g.gain.setValueAtTime(0.16, t + 2.4); g.gain.exponentialRampToValueAtTime(0.0001, t + 5);
+      var g = ac.createGain(), t = ac.currentTime; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.16 * v, t + 0.5); g.gain.setValueAtTime(0.16 * v, t + 2.4); g.gain.exponentialRampToValueAtTime(0.0001, t + 5);
       s.connect(bp); bp.connect(g); g.connect(ac.destination); s.start(); s.stop(t + 5.1);
-      for (var i = 0; i < 44; i++) burst(0.03, "bandpass", 1500 + Math.random() * 1800, 0.12 * (1 - i / 60), 0.15 + Math.random() * 3.8);
-      [1400, 1900].forEach(function (fq, k) { var o = ac.createOscillator(), og = ac.createGain(); o.frequency.setValueAtTime(fq, t + 0.9 + k * 1.3); o.frequency.linearRampToValueAtTime(fq * 1.5, t + 1.2 + k * 1.3); og.gain.setValueAtTime(0.0001, t); og.gain.setValueAtTime(0.02, t + 0.9 + k * 1.3); og.gain.exponentialRampToValueAtTime(0.0001, t + 1.4 + k * 1.3); o.connect(og); og.connect(ac.destination); o.start(t + 0.9 + k * 1.3); o.stop(t + 1.5 + k * 1.3); });
+      for (var i = 0; i < 44; i++) burst(0.03, "bandpass", 1500 + Math.random() * 1800, 0.12 * v * (1 - i / 60), 0.15 + Math.random() * 3.8);
+      [1400, 1900].forEach(function (fq, k) { var o = ac.createOscillator(), og = ac.createGain(); o.frequency.setValueAtTime(fq, t + 0.9 + k * 1.3); o.frequency.linearRampToValueAtTime(fq * 1.5, t + 1.2 + k * 1.3); og.gain.setValueAtTime(0.0001, t); og.gain.setValueAtTime(0.02 * v, t + 0.9 + k * 1.3); og.gain.exponentialRampToValueAtTime(0.0001, t + 1.4 + k * 1.3); o.connect(og); og.connect(ac.destination); o.start(t + 0.9 + k * 1.3); o.stop(t + 1.5 + k * 1.3); });
     }
-  }
-  // rain: loud on the footpath, muffled through the window
-  function ambience(where) {
-    if (ambNode) { var old = ambNode; ambNode = null; try { old.g.gain.setTargetAtTime(0, ac.currentTime, 0.2); } catch (e) {} setTimeout(function () { try { old.s.stop(); } catch (e) {} }, 900); }
-    if (!where || !prefs.sound || !ac || ac.state !== "running") return;
-    var s = ac.createBufferSource(); s.buffer = noise(ac); s.loop = true;
-    var f = ac.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = where === "out" ? 3800 : 520;
-    var g = ac.createGain(); g.gain.value = 0; g.gain.setTargetAtTime(where === "out" ? (wetNow ? 0.05 : 0.022) : 0.035, ac.currentTime, 0.5);
-    s.connect(f); f.connect(g); g.connect(ac.destination); s.start();
-    ambNode = { s: s, g: g };
   }
 
   // ---------- the frame ----------
@@ -199,9 +201,19 @@
     }
   });
   // a line Rhonda was saying belongs to the room she said it in: it doesn't follow you into the songbook
-  function go(sc) { if (sc !== SC) { clearTimeout(sayT); $("say").hidden = true; } SC = sc; $("stage").setAttribute("data-sc", sc); }
-  function fadeThen(fn, ms) { $("fade").classList.add("on"); setTimeout(function () { fn(); requestAnimationFrame(function () { requestAnimationFrame(function () { $("fade").classList.remove("on"); }); }); }, ms || 480); }
-  function yes() { return true; }
+  function go(sc) {
+    if (sc !== SC) { clearTimeout(sayT); $("say").hidden = true; }
+    SC = sc;
+    $("stage").setAttribute("data-sc", sc);
+    if (typeof UI === "object" && UI.screenPaused) UI.screenPaused(sc === "sing");
+    if (typeof barRoom !== "undefined" && barRoom && typeof barRoom.active === "function") barRoom.active(sc === "bar");
+    if (typeof syncBarClock === "function") syncBarClock();
+  }
+  function fadeThen(fn, ms) {
+    if (typeof UI === "object" && UI.cut) { UI.cut(fn); return; }
+    $("fade").classList.add("on");
+    setTimeout(function () { fn(); requestAnimationFrame(function () { requestAnimationFrame(function () { $("fade").classList.remove("on"); }); }); }, ms || 480);
+  }
   var sayT = null;
   function say(text, who, ms) {
     var el = $("say"); el.innerHTML = "<small>" + esc(who || HOST) + "</small>" + esc(text); el.hidden = false;
@@ -221,7 +233,7 @@
   function scope() {
     if (!$("osk").hidden) return $("oskKeys");
     if (!$("modal").hidden) return $("modal");
-    return $({ bar: "scBar", book: "scBook" }[SC] || "scOut");
+    return $({ bar: "scBar", book: "scBook" }[SC] || "scSing");
   }
   function cur() { return scope().querySelector(".f.on"); }
   function scrollIntoModal(el) {
@@ -273,20 +285,21 @@
   function openModal(html, onBack, cls) {
     var m = $("modal"); m.innerHTML = '<div class="card ' + (cls || "") + '">' + html + "</div>"; m.hidden = false; modalBack = onBack || null;
     var f = m.querySelector(".f.first") || m.querySelector(".f"); if (f) setFocus(f, true);
+    if (typeof syncBarClock === "function") syncBarClock();
     sfx("slide");
   }
-  function closeModal() { clearInterval(scoreIv); scoreIv = null; $("modal").hidden = true; $("modal").innerHTML = ""; modalBack = null; }
+  function closeModal() { clearInterval(scoreIv); scoreIv = null; $("modal").hidden = true; $("modal").innerHTML = ""; modalBack = null; if (typeof syncBarClock === "function") syncBarClock(); }
   ACT.close = function () { sfx("close"); var b = modalBack; closeModal(); if (b) b(); };
 
   // ---------- the letter board ----------
   var osk = null;
   var LAYERS = { abc: ["qwertyuiop", "asdfghjkl'", "zxcvbnm,.-"], ABC: ["QWERTYUIOP", "ASDFGHJKL'", "ZXCVBNM,.-"], sym: ["1234567890", "!?&@#_-+=/", ":;()\"%$*.,"] };
-  function openBoard(o) { osk = { o: o, v: o.value || "", layer: o.caps === false ? "abc" : "ABC", auto: o.caps !== false }; $("osk").hidden = false; $("oskLabel").textContent = o.label || ""; drawBoard(); setFocus($("oskKeys").querySelector(".f"), true); showBoard(); }
+  function openBoard(o) { osk = { o: o, v: o.value || "", layer: o.caps === false ? "abc" : "ABC", auto: o.caps !== false }; $("osk").hidden = false; $("oskLabel").textContent = o.label || ""; drawBoard(); setFocus($("oskKeys").querySelector(".f"), true); showBoard(); if (typeof syncBarClock === "function") syncBarClock(); }
   function drawBoard(keep) {
     var i = keep ? Array.prototype.indexOf.call($("oskKeys").querySelectorAll(".f"), cur()) : -1;
     var h = LAYERS[osk.layer].map(function (row) { return '<div class="ok-row">' + row.split("").map(function (k) { return '<span class="ok-key f" data-act="key" data-k="' + esc(k) + '">' + esc(k) + "</span>"; }).join("") + "</div>"; }).join("");
     h += '<div class="ok-row"><span class="ok-key wide f" data-act="key" data-s="shift">' + (osk.layer === "ABC" ? "abc" : "ABC") + '</span><span class="ok-key wide f" data-act="key" data-s="sym">' + (osk.layer === "sym" ? "letters" : "123 #") +
-      '</span><span class="ok-key wide f" data-act="key" data-s="space">space</span><span class="ok-key wide f" data-act="key" data-s="bksp">⌫ rub out</span><span class="ok-key wide f" data-act="key" data-s="real">TV keyboard</span><span class="ok-key wide go f" data-act="key" data-s="done">Done</span></div>';
+      '</span><span class="ok-key wide f" data-act="key" data-s="space">space</span><span class="ok-key wide f" data-act="key" data-s="bksp">← rub out</span><span class="ok-key wide f" data-act="key" data-s="real">TV keyboard</span><span class="ok-key wide go f" data-act="key" data-s="done">Done</span></div>';
     $("oskKeys").innerHTML = h;
     if (i >= 0) { var l = $("oskKeys").querySelectorAll(".f"); if (l[i]) l[i].classList.add("on"); }
   }
@@ -296,8 +309,8 @@
     osk.v += ch; showBoard(); sfx("tap");
     if (osk.auto && osk.layer === "ABC") { osk.layer = "abc"; drawBoard(true); }
   }
-  function boardDone() { var o = osk.o, v = osk.v.replace(/\s+/g, " ").trim(); $("osk").hidden = true; osk = null; try { $("oskReal").blur(); } catch (e) {} sfx("stamp"); if (o.done) o.done(v); }
-  function boardCancel() { var o = osk.o; $("osk").hidden = true; osk = null; try { $("oskReal").blur(); } catch (e) {} sfx("close"); if (o.cancel) o.cancel(); }
+  function boardDone() { var o = osk.o, v = osk.v.replace(/\s+/g, " ").trim(); $("osk").hidden = true; osk = null; try { $("oskReal").blur(); } catch (e) {} if (typeof syncBarClock === "function") syncBarClock(); sfx("stamp"); if (o.done) o.done(v); }
+  function boardCancel() { var o = osk.o; $("osk").hidden = true; osk = null; try { $("oskReal").blur(); } catch (e) {} if (typeof syncBarClock === "function") syncBarClock(); sfx("close"); if (o.cancel) o.cancel(); }
   ACT.key = function (el) {
     var k = el.getAttribute("data-k"), s = el.getAttribute("data-s");
     if (k != null) return boardType(k);
@@ -311,54 +324,56 @@
   $("oskReal").addEventListener("input", function () { if (osk) { osk.v = $("oskReal").value.slice(0, osk.o.max || 60); showBoard(); } });
   document.addEventListener("paste", function (e) { if (!osk) return; var t = ""; try { t = (e.clipboardData || window.clipboardData).getData("text"); } catch (x) {} if (t) { osk.v = (osk.v + t.replace(/\s+/g, " ")).slice(0, osk.o.max || 60); showBoard(); e.preventDefault(); } });
 
-  // ---------- outside ----------
-  var entering = false, outPainted = 0, wetNow = true;
-  function paintOutside() {
-    var P = outLookNow();
-    outPainted = Date.now();
-    // rain on the street and on the bar's front window only when it's actually raining
-    $("scOut").classList.toggle("dry", !P.wet); $("scSing").classList.toggle("dry", !P.wet); wetNow = !!P.wet;
-    svgToCanvas(skySVG(P), $("oSky"), yes, function () { texturize($("oSky"), .3, false); });
-    svgToCanvas(cloudsSVG(P), $("oCloudA"), yes, function () { texturize($("oCloudA"), .45, true); try { var g = $("oCloudB").getContext("2d"); g.clearRect(0, 0, 1920, 640); g.drawImage($("oCloudA"), 0, 0); } catch (e) {} });
-    svgToCanvas(outPlateSVG(P), $("oPlate"), yes, function () { texturize($("oPlate"), .42, true, true); });
-    $("oCels").innerHTML = outCelsSVG(P, prefs.barName, fnvName());
-  }
-  function clockText() { return UI.clock(); }
-  function showOutside(first) {
-    if (Date.now() - outPainted > 20 * 60000) paintOutside();
-    WORLD.refresh(function () { if (SC === "out") paintOutside(); });
-    entering = false;
-    var el = $("scOut"); el.classList.remove("entering", "door-open", "cam-in", "cam-done");
-    $("oClock").textContent = clockText();
-    go("out");
-    if (first) { void el.offsetWidth; el.classList.add("cam-in"); setTimeout(function () { el.classList.add("cam-done"); }, 3300); }
-    ambience("out");
-  }
-  function enterBar() {
-    if (entering) return; entering = true;
-    audioReady(); sfx("door");
-    var el = $("scOut"); el.classList.add("door-open");
-    setTimeout(function () { el.classList.add("entering"); }, 380);
-    setTimeout(function () { fadeThen(function () { showBar(); if (!store.get("snk-met", false)) { store.set("snk-met", true); setTimeout(function () { say("Evening, love. Songbook's on the counter. Slips come to me.", HOST, 6000); }, 900); } }, 420); }, 900);
-  }
+  // ---------- the weather at the window ----------
+  // the street is the 3D Strip now; in here the weather only shows as rain on the stage window and the patter on the roof
+  var wetNow = true;
+  function setWet() { wetNow = /rain|storm|drizzle/.test(WORLD.weather()); $("scSing").classList.toggle("dry", !wetNow); }
 
   // ---------- inside ----------
   var SPOTS = [
     // the book has SONGBOOK printed on it, so its tag says only what it's for
-    { id: "book", x: 961, y: 882, t: "Pick a song", s: function () { return ""; } },
-    { id: "stage", x: 910, y: 396, t: "The stage", s: function () { return queue.length ? queue[0].singer + " is up — take the stage" : "Nobody's up yet"; } },
-    { id: "board", x: 1680, y: 134, t: "Up next", s: function () { return queue.length ? queue.length + (queue.length === 1 ? " slip" : " slips") + " on the board" : "The request board"; } },
-    { id: "bell", x: 1320, y: 914, t: "Ring the bell", s: function () { return "Bar name, sounds and set-up"; } },
-    { id: "phone", x: 1610, y: 884, t: "Phone requests", s: function () { var n = phoneCount(); return !prefs.phone ? "Switched off" : n ? n + (n === 1 ? " phone" : " phones") + " on the line" : "Scan the code to send slips"; } },
-    { id: "wall", x: 300, y: 96, t: "The regulars", s: function () { return wall.length ? wall.length + (wall.length === 1 ? " song" : " songs") + " sung here" : "Nobody's sung yet"; } },
-    { id: "exit", x: 150, y: 250, t: "Step outside", s: function () { return "Back to the street"; } }
+    { id: "book", t: "Pick a song", s: function () { return ""; } },
+    { id: "stage", t: "The stage", s: function () { return queue.length ? queue[0].singer + " is up — take the stage" : "Nobody's up yet"; } },
+    { id: "board", t: "Up next", s: function () { return queue.length ? queue.length + (queue.length === 1 ? " slip" : " slips") + " on the board" : "The request board"; } },
+    { id: "bell", t: "Ring the bell", s: function () { return "Bar name, sounds and set-up"; } },
+    { id: "phone", t: "Phone requests", s: function () { var n = phoneCount(); return !prefs.phone ? "Switched off" : n ? n + (n === 1 ? " phone" : " phones") + " on the line" : "Scan the code to send slips"; } },
+    { id: "wall", t: "The regulars", s: function () { return wall.length ? wall.length + (wall.length === 1 ? " song" : " songs") + " sung here" : "Nobody's sung yet"; } },
+    { id: "exit", t: "Step outside", s: function () { return "Back to the street"; } }
   ];
   /* ROOM_ENGINE */
   /* BAR_ROOM */
   var lastCallDay = "";
+  function rhondaGreeting(firstTime) {
+    var wx = typeof WORLD !== "undefined" && WORLD.weather ? WORLD.weather() : "";
+    var mode = typeof WORLD !== "undefined" && WORLD.mode ? WORLD.mode() : "";
+    var oddSong = typeof WORLD !== "undefined" && WORLD.odd && WORLD.odd("song");
+    if (firstTime) {
+      if (wx === "snow") return "Evening, love. Shake the snow off — songbook's on the counter, slips come to me.";
+      if (wx === "fog") return "Evening, love. Lake mist's right up against the glass tonight. Songbook's on the counter, slips come to me.";
+      if (wx === "rain" || wx === "drizzle" || wx === "storm") return "Evening, love. Wet one off the lake — songbook's on the counter, slips come to me.";
+      return "Evening, love. Songbook's on the counter. Slips come to me.";
+    }
+    if (oddSong) return "Evening, love. Jukebox has been humming to itself since ten. Songbook's on the counter if you want to drown it out.";
+    if (wx === "fog") return "Mist came right off Pell Lake tonight. Good night to stay by the mic.";
+    if (wx === "snow") return "Snow's sticking out on the Strip. Gus still has the video store lights on next door.";
+    if (wx === "rain" || wx === "storm") return "Rain's coming sideways off the lake. Grab a stool — Gus is still open next door if you're wandering later.";
+    if (wx === "drizzle") return "Damp night out there. Songbook's dry on the counter.";
+    var hm = new Date().getHours() * 60 + new Date().getMinutes();
+    if (wx !== "storm" && ((hm >= 19 * 60 + 43 && hm < 20 * 60 + 30) || (hm >= 22 * 60 + 19 && hm < 23 * 60 + 15)))
+      return "Mr. Hale's been past the window with Biscuit already. You could set the clocks by that dog.";
+    if (mode === "night") return "Quiet one on the Strip tonight. Gus has the lights on next door if you need a tape later.";
+    return "";
+  }
+  function lastCallLine() {
+    var wx = typeof WORLD !== "undefined" && WORLD.weather ? WORLD.weather() : "";
+    if (wx === "fog") return "Last songs, folks. Lake mist's getting thick out there — take it slow on the walk back.";
+    if (wx === "snow") return "Last songs, folks. Roads'll be slick past the Strip — get one last slip in while the mic's warm.";
+    if (wx === "rain" || wx === "storm" || wx === "drizzle") return "Last songs, folks. Rain's still coming down on the awning — get your slips in before we lock up.";
+    return "Last songs, folks. Gus is about to flip his sign next door too — get your last slips in.";
+  }
   function lastCall() {
     var d = new Date(), key = d.toDateString();
-    if (d.getHours() === 23 && d.getMinutes() >= 45 && lastCallDay !== key && SC !== "sing" && SC !== "out") { lastCallDay = key; sfx("bell"); say("Last songs, folks. Get your slips in — and thanks for singing with us tonight.", HOST + " · last call", 9000); }
+    if (d.getHours() === 23 && d.getMinutes() >= 45 && lastCallDay !== key && SC !== "sing") { lastCallDay = key; sfx("bell"); say(lastCallLine(), HOST + " · last call", 9000); }
   }
 
   // ---------- the songbook ----------
@@ -366,7 +381,7 @@
   function showBook() {
     go("book");
     $("bkTabs").innerHTML = TABS.map(function (t, i) { return '<span class="tab f" data-act="tab" data-i="' + i + '" style="background:' + t.c + '">' + esc(t.n) + "</span>"; }).join("");
-    hint("bkHint", [["", "▲ ▼  songs"], ["", "◄ ►  turn the page"], ["", "OK  fill in a slip"], ["y", "Up next"], ["", "BACK  close the book"]]);
+    hint("bkHint", [["", "◀ ▶ ▲ ▼  browse"], ["", "OK  fill in a slip"], ["y", "Up next"], ["", "BACK  close the book"]]);
     renderBook(0);
   }
   function lineHTML(s, i) {
@@ -416,7 +431,8 @@
     bk.page += d; renderBook(null, true);
     var side = (d > 0 ? $("bkL") : $("bkR")).querySelectorAll(".ln"); if (!side.length) side = $("bkL").querySelectorAll(".ln");
     if (c) c.classList.remove("on"); var old = cur(); if (old) old.classList.remove("on");
-    side[Math.min(row, side.length - 1)].classList.add("on");
+    if (side.length) side[Math.min(row, side.length - 1)].classList.add("on");
+    else { var tabEl = $("bkTabs").children[bk.tab]; if (tabEl) tabEl.classList.add("on"); }
     return true;
   }
   ACT.pick = function (el) { var s = bk.list[+el.getAttribute("data-i")]; if (s) openSlip(s); };
@@ -533,16 +549,38 @@
     var h = '<div class="k">The request board</div><h3>Up next</h3>';
     if (!queue.length) h += "<p>Nobody's on the list. Open the songbook, pick a song and hand " + esc(HOST) + " the slip.</p>";
     queue.forEach(function (q, i) { h += '<div class="qrow f" data-act="qrow" data-i="' + i + '"><b>' + (i + 1) + "</b>" + esc(who(q)) + "<small>" + esc(q.song.t) + " — " + esc(q.song.a) + "</small></div>"; });
+    if (typeof WORLD !== "undefined" && WORLD.odd && WORLD.odd("song")) {
+      h += '<div class="qrow odd"><b>000</b>· &nbsp;—&nbsp; ·<small>(already playing)</small></div>';
+    }
     h += '<div class="btns">' + (queue.length ? '<span class="btn f" data-act="takestage">Start with ' + esc(clip(who(queue[0]), 18)) + "</span>" : "") + '<span class="btn plain f" data-act="close">Back</span></div>' + (queue.length ? '<p class="sm">OK on a slip takes it off the board.</p>' : "");
     openModal(h, refresh);
-    if (focusI != null) { var rows = $("modal").querySelectorAll(".qrow"), el = rows[Math.min(focusI, rows.length - 1)]; if (el) setFocus(el, true); }
+    if (focusI != null) { var rows = $("modal").querySelectorAll(".qrow.f"), el = rows[Math.min(focusI, rows.length - 1)]; if (el) setFocus(el, true); }
   }
   ACT.qrow = function (el) { var i = +el.getAttribute("data-i"); queue.splice(i, 1); rememberQueue(); sfx("flip"); openBoardList(i); };
 
   // ---------- phone requests ----------
+  // Where phones load the songbook from: a GitHub Pages site serving this repo's root index.html.
+  // The live site is still the original repo. Once Pages is switched on for last-return-3d (Settings > Pages >
+  // main, root), change this to "timmydouglas98-netizen/last-return-3d" so phones get Sync and Swap.
   var REPO = "timmydouglas98-netizen/friday-and-saturday-night";
   function phoneBase() { return store.get("snk-phone-url", "") || "https://" + REPO.split("/")[0] + ".github.io/" + REPO.split("/")[1] + "/"; }
-  var line = null, lineUp = false, phones = {}, seenReq = {}, seenReqOrder = [], lastState = "", pkeyBytes = null, helloT = null;
+  function rememberPhones() {
+    try {
+      var now = Date.now(), out = {};
+      for (var k in phones) if (now - phones[k] < 4 * 3600000) out[k] = phones[k];
+      sessionStorage.setItem("lr-phones", JSON.stringify(out));
+    } catch (e) {}
+  }
+  function restorePhones() {
+    try {
+      var raw = JSON.parse(sessionStorage.getItem("lr-phones"));
+      if (!raw || typeof raw !== "object") return {};
+      var now = Date.now(), out = {};
+      for (var k in raw) if (typeof raw[k] === "number" && now - raw[k] < 4 * 3600000) out[k] = raw[k];
+      return out;
+    } catch (e) { return {}; }
+  }
+  var line = null, lineUp = false, phones = restorePhones(), seenReq = {}, seenReqOrder = [], lastState = "", pkeyBytes = null, helloT = null;
   function canPhone() { return typeof nacl !== "undefined" && typeof qrcode !== "undefined" && !!window.EventSource && !!window.fetch; }
   function pairing() {
     if (!/^[a-z0-9]{16}$/.test(prefs.room || "") || !/^[A-Za-z0-9_\-]{43}$/.test(prefs.pkey || "")) { prefs.room = randomId(16); prefs.pkey = b64(nacl.randomBytes(32)); savePrefs(); }
@@ -577,6 +615,7 @@
     var now = Date.now();
     phones[from] = now;
     for (var pk in phones) if (now - phones[pk] >= 4 * 3600000) delete phones[pk];
+    rememberPhones();
     if (m.t === "hello") { clearTimeout(helloT); helloT = setTimeout(function () { sendState(true); }, 800); }
     else if (m.t === "req") {
       var id = str(m.id, 24); if (!id || seenReq[id]) return;
@@ -597,12 +636,14 @@
       var id2 = str(m.id, 24), k = str(m.key, 80), open = !$("modal").hidden && !!$("modal").querySelector("[data-keywin]");
       if (!id2) return;
       if (!open || !/^[A-Za-z0-9_\-]{20,60}$/.test(k)) { toPhones({ t: "ack", id: id2, ok: false, why: open ? "bad" : "closed" }); return; }
-      prefs.ytKey = k; savePrefs(); toPhones({ t: "ack", id: id2, ok: true }); sfx("stamp");
+      prefs.ytKey = k; savePrefs(); prep = {}; toPhones({ t: "ack", id: id2, ok: true }); sfx("stamp");
       openDesk("d-key"); say("Lovely. The jukebox key came through from the phone."); sendState(true);
     }
     else if (m.t === "stage" && SC === "sing" && S && !S.loading) {
       var cmd = str(m.cmd, 16);
       if (cmd === "nudge") { nudge(m.dir < 0 ? -1 : 1, false); sendState(true); }
+      else if (cmd === "sync") { syncLineNow(); }
+      else if (cmd === "swap") { swapTape(1); sendState(true); }
       else if (cmd === "pause") {
         if (S.player.playing()) S.player.pause();
         else { if (S.flash === "PAUSED — OK TO RESUME") { S.flash = ""; clearTimeout(osdT); } S.player.resume(); }
@@ -612,7 +653,7 @@
         S.cheers = (S.cheers || 0) + 1;
         stageGlow("line " + (Math.random() < 0.5 ? "a" : "b"));
         flashOsd("CHEERS FROM THE CROWD!", 2200);
-        if (ac && prefs.sound) sfx("score");
+        if (ac && WORLD.sound() !== "off") sfx("score");
       }
     }
   }
@@ -639,7 +680,7 @@
     if (focus) refocus(focus);
   }
   ACT["p-toggle"] = function () { prefs.phone = !prefs.phone; savePrefs(); if (prefs.phone) lineStart(); else lineStop(); openPhoneCard("p-toggle"); };
-  ACT["p-new"] = function () { if (!canPhone()) return; prefs.room = ""; prefs.pkey = ""; phones = {}; lastState = ""; pairing(); lineStart(); openPhoneCard("p-new"); say("New code. Phones need to scan it again."); };
+  ACT["p-new"] = function () { if (!canPhone()) return; prefs.room = ""; prefs.pkey = ""; phones = {}; rememberPhones(); lastState = ""; pairing(); lineStart(); openPhoneCard("p-new"); say("New code. Phones need to scan it again."); };
 
   // ---------- the regulars' wall ----------
   function polaroid(w) {
@@ -697,9 +738,9 @@
   function openDesk(focus) {
     var h = '<div class="k">' + esc(HOST) + " leans over</div><h3>What can I get you?</h3>";
     h += '<div class="opt f" data-act="d-name">The name on the sign<span>' + esc(prefs.barName) + "</span></div>";
-    h += '<div class="opt f" data-act="d-sound">Bar sounds<span>' + (prefs.sound ? "On" : "Off") + "</span></div>";
+    h += '<div class="opt f" data-act="d-sound">Bar sounds<span>' + soundLabel() + "</span></div>";
     h += '<div class="opt f" data-act="d-lights">Lights<span>' + LIGHTS[prefs.lights].n + "</span></div>";
-    h += '<div class="opt f" data-act="d-screen">Stage screen<span>' + (prefs.screen === "classic" ? "Classic blue" : "City backdrop") + "</span></div>";
+    h += '<div class="opt f" data-act="d-screen">Stage screen<span>' + (prefs.screen === "classic" ? "Classic blue" : "Lake window") + "</span></div>";
     h += '<div class="opt f" data-act="d-big">Words on the stage screen<span>' + (prefs.big ? "Extra big" : "Big") + "</span></div>";
     h += '<div class="opt f" data-act="d-fair">Turns<span>' + (prefs.fair ? "Fair: everyone gets a go first" : "In the order slips arrive") + "</span></div>";
     h += '<div class="opt f" data-act="d-check">Sound check<span>' + lagText() + "</span></div>";
@@ -710,16 +751,29 @@
     openModal(h, refresh, "desk");
     if (focus) refocus(focus);
   }
-  ACT["d-name"] = function () { openBoard({ label: "The name on the sign", value: prefs.barName, max: 32, done: function (v) { if (v) { prefs.barName = v; savePrefs(); outPainted = 0; } openDesk("d-name"); }, cancel: function () { openDesk("d-name"); } }); };
+  ACT["d-name"] = function () { openBoard({ label: "The name on the sign", value: prefs.barName, max: 32, done: function (v) { if (v) { prefs.barName = v; savePrefs(); } openDesk("d-name"); }, cancel: function () { openDesk("d-name"); } }); };
   ACT["d-sound"] = function () { toggleSound(); openDesk("d-sound"); };
-  ACT["d-screen"] = function () { prefs.screen = prefs.screen === "classic" ? "window" : "classic"; savePrefs(); sfx("tick"); openDesk("d-screen"); };
+  ACT["d-screen"] = function () {
+    prefs.screen = prefs.screen === "classic" ? "window" : "classic";
+    savePrefs();
+    if (prefs.screen === "classic") {
+      $("scSing").classList.add("classic");
+      $("wCels").innerHTML = "";
+      windowMoodKey = "";
+      windowPaintSeq++;
+    } else {
+      paintWindow();
+    }
+    sfx("tick");
+    openDesk("d-screen");
+  };
   function openCheckMenu(focus) {
     var ytId = checkYtId();
     openModal('<div class="k">Sound check</div><h3>Which sound path?</h3><p>YouTube and the house band can have different delays on a TV. Calibrate either or both.</p>' +
       '<div class="opt f" data-act="d-check-yt">YouTube sound check<span>' + (ytId ? (prefs.lagYTSet ? lagFmt(prefs.lagYT) : "Ready") : "Needs click-track video ID") + '</span></div>' +
       '<div class="opt f" data-act="d-check-wa">House band sound check<span>' + (prefs.lagWASet || prefs.lagSet ? lagFmt(prefs.lagWA) : "Not done") + '</span></div>' +
       '<div class="opt f" data-act="d-check-id">YouTube click-track video ID<span>' + (ytId ? esc(ytId) : "Not set") + '</span></div>' +
-      '<div class="btns"><span class="btn plain f" data-act="d-check-back">Back</span></div><p class="sm">See README (“YouTube Sound Check”) for the 60 s unlisted click-track setup.</p>', function () { openDesk("d-check"); });
+      '<div class="btns"><span class="btn plain f" data-act="d-check-back">Back</span></div><p class="sm">Tap along on each beat using the built-in click track, or enter a click-track video ID to calibrate YouTube delay.</p>', function () { openDesk("d-check"); });
     if (focus) refocus(focus);
   }
   function extractYtId(raw) {
@@ -747,13 +801,13 @@
   ACT["d-lights"] = function () { prefs.lights = LIGHTS[prefs.lights].next; savePrefs(); applyLights(); sfx("tick"); openDesk("d-lights"); };
   ACT["d-big"] = function () { prefs.big = !prefs.big; savePrefs(); $("stage").classList.toggle("bigly", !!prefs.big); openDesk("d-big"); };
   ACT["d-key"] = function () {
-    openModal('<div class="k">The jukebox</div><h3>The jukebox key</h3><p>The words come from LRCLIB, a free lyrics library. The music plays from YouTube, and YouTube asks every app that searches it for a free key from Google.</p><p>The set-up guide that came with the bar (README, “The jukebox key”) walks through getting one. It takes about ten minutes, once. The key is kept on this TV only.</p>' +
-      (prefs.phone && canPhone() ? '<p data-keywin="1"><b>Easiest: send it from a phone.</b> On the phone songbook, tap the cog, paste the key and send it. Keep this card open on the TV while you do.</p>' : "") +
+    openModal('<div class="k">The jukebox</div><h3>The jukebox key</h3><p>The words come from LRCLIB, a free lyrics library. The music plays from YouTube, and YouTube asks every app that searches it for a free key from Google.</p><p>Add your YouTube Data API v3 key from Google Cloud Console to search full backing tracks. It takes a few minutes once, and the key stays on this TV only.</p>' +
+      (prefs.phone && canPhone() ? '<p data-keywin="1"><b>Easiest: send it from a phone.</b> On the phone songbook, open Settings (the gear button), paste the key and send it. Keep this card open on the TV while you do.</p>' : "") +
       '<div class="btns"><span class="btn f" data-act="d-keyin">Type the key in</span>' + (prefs.ytKey ? '<span class="btn plain f" data-act="d-keyclear">Forget the key</span>' : "") + '<span class="btn plain f" data-act="d-back">Back</span></div><p class="sm">Typing it instead? “TV keyboard” on the letter board lets you type or paste from the SmartThings app.</p>', function () { openDesk("d-key"); });
   };
   ACT["d-back"] = function () { openDesk("d-key"); };
-  ACT["d-keyin"] = function () { openBoard({ label: "Jukebox key (from Google)", value: prefs.ytKey, max: 60, caps: false, secret: true, done: function (v) { prefs.ytKey = v.replace(/\s/g, ""); savePrefs(); openDesk("d-key"); if (prefs.ytKey) say("Lovely. The jukebox is plugged in."); }, cancel: function () { openDesk("d-key"); } }); };
-  ACT["d-keyclear"] = function () { prefs.ytKey = ""; savePrefs(); openDesk("d-key"); };
+  ACT["d-keyin"] = function () { openBoard({ label: "Jukebox key (from Google)", value: prefs.ytKey, max: 60, caps: false, secret: true, done: function (v) { prefs.ytKey = v.replace(/\s/g, ""); savePrefs(); prep = {}; openDesk("d-key"); if (prefs.ytKey) say("Lovely. The jukebox is plugged in."); }, cancel: function () { openDesk("d-key"); } }); };
+  ACT["d-keyclear"] = function () { prefs.ytKey = ""; savePrefs(); prep = {}; openDesk("d-key"); };
   ACT["d-house"] = function () { closeModal(); openSlip(HOUSE_SONG); };
   ACT["d-names"] = function () {
     var h = '<div class="k">Rubber-banded by the till</div><h3>Singers’ names</h3>' + (prefs.singers.length ? "" : "<p>No names saved yet. Add one when you fill in a slip.</p>");
@@ -762,7 +816,8 @@
   };
   ACT["d-rmname"] = function (el) { prefs.singers.splice(+el.getAttribute("data-i"), 1); savePrefs(); ACT["d-names"](); };
   ACT["d-back2"] = function () { openDesk("d-names"); };
-  function toggleSound() { prefs.sound = !prefs.sound; savePrefs(); if (prefs.sound) { audioReady(); sfx("bell"); ambience(SC === "out" ? "out" : SC === "sing" ? null : "in"); } else ambience(null); }
+  // one sound setting for the whole strip (shared/world.js): on, quiet, off
+  function toggleSound() { prefs.sound = WORLD.cycleSound() !== "off"; savePrefs(); if (typeof barMusic === "function") barMusic(); if (prefs.sound) { audioReady(); sfx("bell"); } }
 
   // ---------- fetching: the words (LRCLIB) and the music (YouTube) ----------
   function getJSON(url, ms) {
@@ -910,8 +965,8 @@
         }
         return;
       }
+      if (d.event === "onError") { clearTimeout(dog); clearTimeout(blindT); clearTimeout(endT); return h.error(d.info); }
       if (!p.got) { p.got = true; if (p.blind) { p.blind = false; clearTimeout(endT); } }
-      if (d.event === "onError") { clearTimeout(dog); clearTimeout(blindT); return h.error(d.info); }
       if (d.event === "onReady" || d.event === "initialDelivery") cmd("playVideo");
       var info = d.info && typeof d.info === "object" ? d.info : null;
       if (info) {
@@ -984,7 +1039,7 @@
   }
 
   // ---------- on stage ----------
-  var winPainted = false, tickRaf = null, osdT = null, chromeT = null, hudLastAt = 0;
+  var windowMoodKey = "", windowPaintSeq = 0, tickRaf = null, osdT = null, chromeT = null, hudLastAt = 0;
   function clearStageChrome() {
     clearTimeout(chromeT); chromeT = null;
     var sc = $("scSing"); if (sc) sc.classList.remove("chrome-idle");
@@ -999,22 +1054,33 @@
     }, 4200);
   }
   function paintWindow() {
-    $("scSing").classList.toggle("classic", prefs.screen === "classic");
-    if (!winPainted) { winPainted = true; svgToCanvas(windowPlateSVG(), $("wPlate"), yes, function () { texturize($("wPlate"), .3, false); }); }
-    $("wCels").innerHTML = windowCelsSVG(prefs.barName);
+    var classic = prefs.screen === "classic";
+    $("scSing").classList.toggle("classic", classic);
+    if (classic) return;
+    var mode = WORLD.mode(), wx = WORLD.weather(), key = mode + "|" + wx;
+    if (windowMoodKey === key) return;
+    windowMoodKey = key;
+    var seq = ++windowPaintSeq;
+    svgToCanvas(windowPlateSVG(mode, wx), $("wPlate"), function () { return seq === windowPaintSeq && prefs.screen !== "classic"; }, function (good) {
+      if (good) texturize($("wPlate"), .3);
+    });
+    $("wCels").innerHTML = windowCelsSVG(mode, wx);
   }
   function cue(k, t, s) { if (k != null) $("cueK").textContent = k; if (t != null) $("cueT").textContent = t; $("cueS").textContent = s || ""; }
+  var starting = false;
   function startNext() {
+    if (starting) return;
     var q = queue.shift(); rememberQueue(); if (!q) return;
-    ambience(null);
+    starting = true;
     fadeThen(function () {
+      starting = false;
       go("sing"); clearStageChrome(); paintWindow();
       ["osd", "osdR"].forEach(function (id) { $(id).innerHTML = ""; }); $("lyCard").hidden = true; $("lyBreak").hidden = true; $("timingHud").hidden = true;
       var c = $("cue"); c.hidden = false; c.classList.remove("open");
       cue(who(q) + " — you're up", q.song.t, HOST + " is finding the words…");
       hint("sgHint", [["", "OK  pause"], ["", "◄ ►  nudge"], ["g", "Sync line"], ["", "CH±  tape"], ["", "INFO  timing"], ["r", "Stop"]]);
       $("sgProg").firstChild.style.transform = "scaleX(0)"; $("sgProg").hidden = false;
-      S = { q: q, lines: [], candidates: [], memoOnlyCands: false, lrcId: null, lrcMeta: null, ni: -2, off: 0, driftA: 0, driftB: 0, nudgePts: [], firstNudgeDir: 0, lastNudgeAt: 0, lastNudgeDir: 0, nudgeStreak: 0, nudgeCount: 0, cheers: 0, savedShiftUsed: false, showHud: false, vids: [], vi: 0, loading: true, id: Date.now() };
+      S = { q: q, lines: [], candidates: [], memoOnlyCands: false, lrcId: null, lrcMeta: null, ni: -2, off: 0, driftA: 0, driftB: 0, nudgePts: [], firstNudgeDir: 0, lastNudgeAt: 0, lastNudgeDir: 0, nudgeStreak: 0, nudgeCount: 0, cheers: 0, savedShiftUsed: false, showHud: false, vids: [], vi: 0, loading: true, swapping: false, curtainT: null, failedIds: {}, goodIds: {}, id: Date.now() };
       var mine = S.id, load = prepare(q);
       load.then(function (d) { if (S && S.id === mine) beginSong(d); }, function (e) { if (S && S.id === mine) songFailed(e && e.kind || "net"); });
     });
@@ -1028,8 +1094,53 @@
     S.memoOnlyCands = !!d.memoOnlyCands;
     if (d.lyr) applyLyric(d.lyr);
     S.vids = d.vids || [];
-    S.why = []; S.wrapNote = "";
-    var h = { playing: onPlaying, ended: function () { finishSong(true); }, error: function (code) { if (!S) return; if (!S.loading) return finishSong(false); S.why.push(code + (S.player && S.player.kind === "yt" ? (S.player.wrapped ? (S.player.wrapOK ? "" : "?") : "!") : "")); if (S.player) S.player.stop(); S.vi++; tryVideo(); } };
+    S.why = []; S.wrapNote = ""; S.failedIds = {}; S.goodIds = {};
+    var h = {
+      playing: onPlaying,
+      ended: function () { finishSong(true); },
+      error: function (code) {
+        if (!S) return;
+        var wasBlind = !!(S.player && S.player.blind);
+        if (!S.loading && !wasBlind) return finishSong(false);
+        S.why.push(code + (S.player && S.player.kind === "yt" ? (S.player.wrapped ? (S.player.wrapOK ? "" : "?") : "!") : ""));
+        var failedV = S.vids[S.vi];
+        if (failedV) S.failedIds[failedV.id] = 1;
+        if (S.player) S.player.stop();
+        if (wasBlind) {
+          S.loading = true;
+          clearTimeout(S.curtainT); S.curtainT = null;
+          cancelAnimationFrame(tickRaf); tickRaf = null;
+          var c = $("cue"); c.hidden = false; c.classList.remove("open");
+        }
+        var nextVi = -1, n = S.vids.length;
+        for (var step = 1; step < n; step++) {
+          var candIdx = (S.vi + step) % n;
+          if (!S.failedIds[S.vids[candIdx].id]) { nextVi = candIdx; break; }
+        }
+        if (nextVi !== -1) {
+          S.vi = nextVi;
+          tryVideo();
+        } else if (S.vids[0] && S.vids[0].memo) {
+          S.vi = n;
+          tryVideo();
+        } else {
+          // Wrap back to another known-good tape if one exists instead of failing the song
+          var goodVi = -1;
+          for (var gi = 0; gi < n; gi++) {
+            if (S.goodIds[S.vids[gi].id] && (!failedV || S.vids[gi].id !== failedV.id)) { goodVi = gi; break; }
+          }
+          if (goodVi !== -1) {
+            delete S.failedIds[S.vids[goodVi].id];
+            S.vi = goodVi;
+            flashOsd("BACK TO WORKING TAPE", 2500);
+            tryVideo();
+          } else {
+            S.vi = n;
+            tryVideo();
+          }
+        }
+      }
+    };
     S.h = h;
     if (S.q.song.house) S.player = housePlayer(h); else tryVideo();
   }
@@ -1041,6 +1152,7 @@
       if (S.vids[0] && S.vids[0].memo) {
         // Saved tape failed: forget it and fetch fresh tapes + full lyric candidate list
         delete songMemo[memoKey()]; store.set("snk-songs", songMemo);
+        delete prep[prepKey(S.q)];
         var mine = S.id;
         cue(null, null, HOST + " is looking for another tape…");
         var candsP = S.memoOnlyCands ? findLyricsCandidates(S.q.song).catch(function () { return S.candidates; }) : Promise.resolve(S.candidates);
@@ -1112,9 +1224,10 @@
   function onPlaying() {
     if (!S || !S.loading) return;
     S.loading = false; prefetchSoon();
-    if (S.player.kind === "yt") {
+    if (S.player.kind === "yt" && !S.player.blind) {
       var v = S.vids[S.vi];
       var liveDur = S.player.dur || v.dur || 0;
+      if (v) { S.goodIds[v.id] = 1; delete S.failedIds[v.id]; }
       songMemo[memoKey()] = { v: v.id, dur: liveDur, d: S.drift, lrcId: S.lrcId, off: S.off, rv: 3, t: Date.now() };
       pruneObj(songMemo, 250);
       store.set("snk-songs", songMemo);
@@ -1125,7 +1238,9 @@
         }
       }
     }
-    var c = $("cue"); c.classList.add("open"); setTimeout(function () { c.hidden = true; }, 820);
+    clearTimeout(S.curtainT);
+    var c = $("cue"), mine = S.id; c.classList.add("open");
+    S.curtainT = setTimeout(function () { if (S && S.id === mine) { S.curtainT = null; c.hidden = true; } }, 820);
     $("osdR").innerHTML = esc(who(S.q).toUpperCase()) + "<br>♪ " + (S.q.mode === "band" ? "WITH THE BAND" : S.q.mode === "house" ? "HOUSE BAND" : "BACKING TRACK");
     if (S.savedShiftUsed && (Math.abs(S.off) >= 0.01 || Math.abs(S.driftB) > 0.0001)) {
       flashOsd("WORDS " + (S.off > 0 ? "+" : "") + S.off.toFixed(2) + " s (SAVED)", 5000);
@@ -1164,6 +1279,7 @@
   }
   function songFailed(kind) {
     var q = S && S.q, why = S && S.why || [], tried = S && S.vids ? S.vids.length : 0; stopSong();
+    if (q) delete prep[prepKey(q)];
     var detail = kind === "novideo" ? (tried ? "What happened: " + why.map(function (w, i) { return "tape " + (i + 1) + ": " + whyText(w); }).join(" · ") : "What happened: YouTube found no tapes for it.") : "";
     try { store.set("snk-lastfail", { t: Date.now(), kind: kind, song: q ? q.song.t + " — " + q.song.a : "", mode: q ? q.mode : "", why: why, tried: tried, origin: location.origin }); } catch (e) {}
     lastFailed = q;
@@ -1178,13 +1294,15 @@
       showBar();
       openModal('<div class="k">' + esc(HOST) + " taps the mic</div><h3>" + esc(msg[0]) + "</h3><p>" + esc(msg[1]) + "</p>" + (q ? '<p class="sm">' + esc(q.song.t) + " — " + esc(q.song.a) + "</p>" : "") + (detail ? '<p class="sm">' + esc(detail) + "</p>" : "") +
         '<div class="btns">' + (kind === "nokey" || kind === "badkey" ? '<span class="btn f" data-act="d-key">Jukebox key</span><span class="btn plain f" data-act="d-house">Sing the house song</span>' : "") +
-        (kind === "novideo" && q && !q.song.house ? '<span class="btn f" data-act="otherway">' + (q.mode === "band" ? "Try a backing track" : "Try it with the band") + "</span>" : "") + '<span class="btn plain f" data-act="close">Back to the bar</span></div>', refresh);
+        (kind === "novideo" && q && !q.song.house ? '<span class="btn f" data-act="otherway">' + (q.mode === "band" ? "Try a backing track" : "Try it with the band") + "</span>" : "") +
+        (q ? '<span class="btn plain f" data-act="requeue">Put back on board</span>' : "") + '<span class="btn plain f" data-act="close">Back to the bar</span></div>', refresh);
     });
   }
   var lastFailed = null;
-  ACT.otherway = function () { var q = lastFailed; closeModal(); if (!q) return; var nq = { song: q.song, singer: q.singer, mode: q.mode === "band" ? "back" : "band" }; if (q.singer2) nq.singer2 = q.singer2; queue.unshift(nq); startNext(); };
+  ACT.otherway = function () { var q = lastFailed; closeModal(); if (!q) return; var nq = { song: q.song, singer: q.singer, mode: q.mode === "band" ? "back" : "band" }; if (q.singer2) nq.singer2 = q.singer2; queue.unshift(nq); rememberQueue(); startNext(); };
+  ACT.requeue = function () { var q = lastFailed; closeModal(); if (!q) { refresh(); return; } lastFailed = null; queue.unshift(q); rememberQueue(); prefetchSoon(); sfx("stamp"); say(who(q) + "'s slip is back on the board.", HOST, 3500); refresh(); sendState(true); };
   var pix = null;
-  function stopSong() { clearStageChrome(); $("sgProg").hidden = true; cancelAnimationFrame(tickRaf); tickRaf = null; $("timingHud").hidden = true; if (pix) pix.setPage(null); if (S && S.player) S.player.stop(); S = null; }
+  function stopSong() { starting = false; clearStageChrome(); $("sgProg").hidden = true; cancelAnimationFrame(tickRaf); tickRaf = null; $("timingHud").hidden = true; if (pix) pix.setPage(null); if (S) { clearTimeout(S.curtainT); S.curtainT = null; if (S.player) S.player.stop(); } S = null; }
   function flashOsd(t, ms) { S && (S.flash = t); wakeStageChrome(); clearTimeout(osdT); osdT = setTimeout(function () { if (S) { S.flash = ""; wakeStageChrome(); } }, ms || 2200); }
   function currentOffset(t) { return S.driftB ? (S.driftA + S.driftB * t) : S.off; }
   function nudge(dir, isRepeat) {
@@ -1255,20 +1373,26 @@
   }
   // Mid-song tape swap (CH+ / CH-) if tape 1 is a bad cover or wrong key
   function swapTape(delta) {
-    if (!S || S.loading || S.q.song.house) return;
+    if (!S || S.loading || S.swapping || S.q.song.house) return;
     var mine = S.id;
-    function cycle() {
-      if (!S || S.id !== mine || S.vids.length < 2) { flashOsd("NO OTHER TAPES FOUND", 2000); return; }
+    function cycle(targetIdx) {
+      if (!S || S.id !== mine) return;
+      S.swapping = false;
+      if (S.vids.length < 2) { flashOsd("NO OTHER TAPES FOUND", 2000); return; }
       S.loading = true;
+      clearTimeout(S.curtainT); S.curtainT = null;
       cancelAnimationFrame(tickRaf); tickRaf = null;
       if (S.player) S.player.stop();
-      S.vi = (S.vi + delta + S.vids.length) % S.vids.length;
+      S.vi = typeof targetIdx === "number" ? targetIdx : (S.vi + delta + S.vids.length) % S.vids.length;
       var c = $("cue"); c.hidden = false; c.classList.remove("open");
       cue(who(S.q) + " — swapping tape", S.q.song.t, HOST + " is cueing up tape " + (S.vi + 1) + " of " + S.vids.length + "…");
       tryVideo();
     }
     if (S.vids.length < 2 && S.vids[0] && S.vids[0].memo) {
+      S.swapping = true;
+      var curVid = S.vids[S.vi], curId = curVid ? curVid.id : "";
       delete songMemo[memoKey()]; store.set("snk-songs", songMemo);
+      delete prep[prepKey(S.q)];
       flashOsd("FINDING MORE TAPES…", 3000);
       var candsP = S.memoOnlyCands ? findLyricsCandidates(S.q.song).catch(function () { return S.candidates; }) : Promise.resolve(S.candidates);
       candsP.then(function (cands) {
@@ -1278,9 +1402,21 @@
         return findVideo(S.q.song, S.q.mode, candDurs);
       }).then(function (vids) {
         if (!S || S.id !== mine) return;
-        if (vids && vids.length) { S.vids = vids; S.vi = 0; }
+        if (vids && vids.length) {
+          var matchIdx = -1;
+          for (var vi = 0; vi < vids.length; vi++) if (vids[vi].id === curId) { matchIdx = vi; break; }
+          if (matchIdx !== -1) {
+            S.vids = vids; S.vi = matchIdx;
+            cycle();
+          } else {
+            // Fresh vids[0] differs from current tape: keep current tape at the end and switch straight to vids[0] (or last on reverse)
+            S.vids = curVid ? vids.concat([{ id: curVid.id, dur: curVid.dur || 0, d: curVid.d || 0 }]) : vids;
+            cycle(delta < 0 ? vids.length - 1 : 0);
+          }
+          return;
+        }
         cycle();
-      }, function () { if (S && S.id === mine) flashOsd("NO OTHER TAPES FOUND", 2000); });
+      }, function () { if (S && S.id === mine) { S.swapping = false; flashOsd("NO OTHER TAPES FOUND", 2000); } });
     } else {
       cycle();
     }
@@ -1303,7 +1439,7 @@
     var lines = [
       "CLOCK: " + (st.clockSrc || p.kind) + " · rate " + (st.rate || 1).toFixed(3) + "x · rms ±" + (st.rmsJitterMs || 0).toFixed(1) + "ms · corr " + (st.lastCorrMs >= 0 ? "+" : "") + (st.lastCorrMs || 0) + "ms" + (st.stalled ? " [STALL]" : ""),
       "LAG(" + (p.kind === "yt" ? "YT" : "WA") + "): " + lagFmt(lag) + " · SHIFT: " + (effOff >= 0 ? "+" : "") + effOff.toFixed(2) + "s" + (S.driftB ? " (b=" + (S.driftB * 60).toFixed(2) + "s/m)" : ""),
-      "LYRIC #" + (S.lrcId != null ? S.lrcId : "-") + " (" + Math.round(lrcLen) + "s, " + modeStr + ") vs TAPE " + (S.vi + 1) + "/" + Math.max(1, S.vids.length) + " " + (v.id || "house") + " (" + Math.round(tapeLen) + "s) · Δ " + diffStr,
+      "LYRIC #" + (S.lrcId != null ? S.lrcId : "-") + " (" + Math.round(lrcLen) + "s, " + modeStr + ") vs TAPE " + (S.vi + 1) + "/" + Math.max(1, S.vids.length) + " " + (v.id || "house") + " (" + Math.round(tapeLen) + "s) · +/- " + diffStr,
       "LINES: " + (m.exactCount || 0) + " exact / " + (m.estCount || 0) + " est · pace " + (m.pace || 0) + "s/syl · off " + (m.offsetMs || 0) + "ms · mism " + (m.mismatches || 0)
     ];
     $("timingHud").textContent = lines.join("\n");
@@ -1343,7 +1479,7 @@
     pix.draw(tl, lit, !!now && wait <= 4.5);
     var total = p.dur || S.dur || 0, pct = total > 0 ? Math.max(0, Math.min(100, t / total * 100)) : 0;
     if (Math.abs(pct - (S.progPct || 0)) >= .2) { S.progPct = pct; $("sgProg").firstChild.style.transform = "scaleX(" + (pct / 100).toFixed(4) + ")"; }
-    var osd = (S.flash ? S.flash + "\n" : "") + (p.playing() ? "▶ PLAY   " : "❚❚ PAUSE  ") + mmss(t) + (S.dur ? " / " + mmss(p.dur || S.dur) : "");
+    var osd = (S.flash ? S.flash + "\n" : "") + (p.playing() ? "▶ PLAY   " : "|| PAUSE  ") + mmss(t) + (S.dur ? " / " + mmss(p.dur || S.dur) : "");
     if (S.osd !== osd) { S.osd = osd; $("osd").textContent = osd; }
     if (S.showHud) {
       var perfNow = performance.now();
@@ -1370,6 +1506,7 @@
     if (nudges === 0 && natural) noteParts.push("Locked in · zero nudges");
     var sessionNote = noteParts.length ? '<p class="sm" style="text-align:center;margin-top:4px">' + esc(noteParts.join(" · ")) + "</p>" : "";
     wall.unshift({ who: who(q), t: q.song.t, a: q.song.a, s: score, d: Date.now() }); wall = wall.slice(0, 40); store.set("snk-wall", wall);
+    WORLD.log("sang", who(q) + ": " + q.song.t);
     audioReady(); sfx("applause");
     var nx = queue[0];
     openModal('<div class="k">The machine has spoken · ' + esc(who(q)) + '</div><div class="score" id="scoreN">00</div><div class="receipt-stamp" id="rStamp">' + esc(stampTxt) + '</div><div class="verdict">' + esc(v[1].replace("Rhonda", HOST)) + '</div><p class="sm" style="text-align:center">' + esc(q.song.t) + " — " + esc(q.song.a) + " · your polaroid's going on the wall</p>" + sessionNote +
@@ -1394,7 +1531,7 @@
   // ---------- the sound check: separate YouTube (lagYT) and Web Audio (lagWA) calibration ----------
   var CHK = null;
   function checkYtId() { return store.get("snk-check-yt-id", "") || CHECK_YT_ID; }
-  function lagFmt(v) { return (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(2) + " s"; }
+  function lagFmt(v) { return (v > 0 ? "+" : v < 0 ? "-" : "") + Math.abs(v).toFixed(2) + " s"; }
   function lagText() {
     if (!prefs.lagSet && !prefs.lagYTSet && !prefs.lagWASet) return "Not done yet";
     if (Math.abs(prefs.lagYT - prefs.lagWA) >= 0.01) return "YT " + lagFmt(prefs.lagYT) + " · House " + lagFmt(prefs.lagWA);
@@ -1403,16 +1540,20 @@
   function startCheck(kind) {
     kind = kind === "yt" ? "yt" : "wa";
     if (kind === "wa" && !audioReady()) { say("This TV can't play the clicks, love."); return; }
-    ambience(null);
     go("sing"); clearStageChrome(); paintWindow(); clearScreen();
     ["osd", "osdR"].forEach(function (id) { $(id).innerHTML = ""; }); $("lyCard").hidden = true; $("lyBreak").hidden = true; $("cue").hidden = true; $("timingHud").hidden = true;
     hint("sgHint", [["", "◄ ►  move the flash"], ["", "▼  tap along (8×)"], ["", "OK  keep it"], ["", "BACK  cancel"]]);
     if (kind === "yt") {
-      CHK = { kind: "yt", lag: prefs.lagYT, player: null, raf: null, taps: [] };
+      CHK = { kind: "yt", lag: prefs.lagYT, player: null, raf: null, taps: [], lastEndedAt: 0 };
       drawCheck(); $("chkLamp").hidden = false;
       CHK.player = ytPlayer(checkYtId(), {
         playing: function () {},
-        ended: function () { if (CHK && CHK.player) { CHK.player.seek(-999); CHK.player.resume(); } },
+        ended: function () {
+          var now = Date.now();
+          if (!CHK || !CHK.player || now - (CHK.lastEndedAt || 0) < 1000) return;
+          CHK.lastEndedAt = now;
+          CHK.player.seek(-999); CHK.player.resume();
+        },
         error: function () { endCheck(false); say("Couldn't play the YouTube click track."); }
       }, 60);
       CHK.raf = requestAnimationFrame(checkFrame);
@@ -1552,7 +1693,11 @@
     window.__snk = {
       version: APP_VERSION,
       state: function () { return { sc: SC, queue: queue.slice(), song: S ? { q: S.q, lrcId: S.lrcId, dur: S.dur, tapeDur: S.tapeDur, drift: S.drift, off: S.off, driftA: S.driftA, driftB: S.driftB, exact: S.exact, synced: S.synced, meta: S.lrcMeta, ni: S.ni } : null }; },
-      player: function () { return S && S.player ? { kind: S.player.kind, time: S.player.time(), playing: S.player.playing(), clockSrc: S.player.clockSrc, reportIntervalMs: S.player.reportIntervalMs, lastCorrMs: S.player.lastCorrMs } : null; },
+      player: function () {
+        if (!S || !S.player) return null;
+        var st = S.player.stats ? S.player.stats() : {};
+        return { kind: S.player.kind, time: S.player.time(), playing: S.player.playing(), clockSrc: st.clockSrc, reportIntervalMs: st.reportIntervalMs, lastCorrMs: st.lastCorrMs };
+      },
       prefs: function () { return prefs; },
       toggleHud: toggleTimingHud,
       nudge: nudge
@@ -1567,9 +1712,10 @@
     audioReady();
     if (typing) { if (k === KEY.OK || k === KEY.IME_DONE || k === KEY.IME_CANCEL || k === KEY.BACK || k === KEY.ESC) { e.preventDefault(); $("oskReal").blur(); } return; }
     // a desk keyboard stands in for the coloured / info buttons when you try the bar on a computer
-    if (!osk && e.key && e.key.length === 1) { var m = { r: KEY.RED, g: KEY.GREEN, y: KEY.YELLOW, b: KEY.BLUE, i: KEY.INFO, "]": KEY.CH_UP, "[": KEY.CH_DOWN }[e.key.toLowerCase()]; if (m) k = m; }
+    if (!osk && !e.ctrlKey && !e.metaKey && !e.altKey && e.key && e.key.length === 1) { var m = { r: KEY.RED, g: KEY.GREEN, y: KEY.YELLOW, b: KEY.BLUE, m: KEY.BLUE, i: KEY.INFO, "]": KEY.CH_UP, "[": KEY.CH_DOWN }[e.key.toLowerCase()]; if (m) k = m; }
     var dir = k === KEY.LEFT ? [-1, 0] : k === KEY.RIGHT ? [1, 0] : k === KEY.UP ? [0, -1] : k === KEY.DOWN ? [0, 1] : null;
-    if (dir || k === KEY.OK || k === KEY.BACK || k === KEY.ESC || k === KEY.BKSP || (k >= 403 && k <= 406) || k === KEY.INFO) e.preventDefault();
+    if (dir || k === KEY.OK || k === KEY.BACK || k === KEY.ESC || k === KEY.BKSP || (k >= 403 && k <= 406) || k === KEY.INFO ||
+        k === KEY.PLAY || k === KEY.PAUSE || k === KEY.PP || k === KEY.STOP || k === KEY.RW || k === KEY.FF || k === KEY.CH_UP || k === KEY.CH_DOWN) e.preventDefault();
     if (osk) {
       if (dir) move(dir[0], dir[1]);
       else if (k === KEY.OK) activate(cur());
@@ -1579,35 +1725,37 @@
       else if (e.key && e.key.length === 1 && !e.ctrlKey && !e.metaKey) { boardType(e.key); e.preventDefault(); }
       return;
     }
+    if (k === KEY.BLUE) {
+      toggleSound();
+      var ds = !$("modal").hidden ? $("modal").querySelector('[data-act="d-sound"] span') : null;
+      if (ds) ds.textContent = soundLabel();
+      if (SC === "bar" && $("modal").hidden) { paintBar(); barRoom.message(WORLD.soundWords[WORLD.sound()], 1400); }
+      else say(WORLD.soundWords[WORLD.sound()] + ".", "The bar", 1600);
+      return;
+    }
     if (!$("modal").hidden) {
       if (dir) move(dir[0], dir[1]);
       else if (k === KEY.OK) { sfx("tap"); activate(cur()); }
-      else if (k === KEY.BACK || k === KEY.ESC) ACT.close();
+      else if (k === KEY.BACK || k === KEY.ESC || k === KEY.BKSP) ACT.close();
       return;
     }
-    if (k === KEY.BLUE) { toggleSound(); if (SC === "bar") paintBar(); else say(prefs.sound ? "Sounds on." : "Sounds off.", "The bar", 1600); return; }
-    if (SC === "out") {
-      if (entering) return;
-      if (k === KEY.OK) enterBar();
-      else if (k === KEY.LEFT) FSN.go("video");
-      else if (k === KEY.BACK || k === KEY.ESC) FSN.go("street");
-    } else if (SC === "bar") {
+    if (SC === "bar") {
       if (k === KEY.YELLOW) openBoardList();
       else if(barRoom && !e.repeat)barRoom.key(k);
     } else if (SC === "book") {
       if (dir) bookMove(dir[0], dir[1]);
       else if (k === KEY.OK) { sfx("tap"); activate(cur()); }
       else if (k === KEY.YELLOW) openBoardList();
-      else if (k === KEY.BACK || k === KEY.ESC) { sfx("close"); showBar(); }
+      else if (k === KEY.BACK || k === KEY.ESC || k === KEY.BKSP) { sfx("close"); fadeThen(showBar); }
     } else if (SC === "sing" && CHK) {
       if (k === KEY.LEFT) { CHK.lag = Math.max(-0.3, Math.round((CHK.lag - 0.02) * 100) / 100); drawCheck(); }
       else if (k === KEY.RIGHT) { CHK.lag = Math.min(1, Math.round((CHK.lag + 0.02) * 100) / 100); drawCheck(); }
       else if (k === KEY.DOWN) checkTap();
       else if (k === KEY.OK) endCheck(true);
-      else if (k === KEY.BACK || k === KEY.ESC) endCheck(false);
+      else if (k === KEY.BACK || k === KEY.ESC || k === KEY.BKSP) endCheck(false);
     } else if (SC === "sing" && INT) {
       if (k === KEY.OK || k === KEY.PLAY || k === KEY.PP) { sfx("bell"); endIntermission(true); }
-      else if (k === KEY.BACK || k === KEY.ESC || k === KEY.STOP) { endIntermission(false); fadeThen(showBar); }
+      else if (k === KEY.BACK || k === KEY.ESC || k === KEY.BKSP || k === KEY.STOP) { endIntermission(false); fadeThen(showBar); }
       else if (k === KEY.RED) {
         var gone = queue.shift(); rememberQueue(); sfx("flip");
         if (queue.length) { INT.left = 15; drawInt(); flashSay(gone); }
@@ -1616,7 +1764,7 @@
     } else if (SC === "sing") {
       if (!S) return;
       wakeStageChrome();
-      if (k === KEY.RED || k === KEY.STOP || k === KEY.BACK || k === KEY.ESC) { if (S.loading) { stopSong(); fadeThen(showBar); } else finishSong(false); }
+      if (k === KEY.RED || k === KEY.STOP || k === KEY.BACK || k === KEY.ESC || k === KEY.BKSP) { if (S.loading) { stopSong(); fadeThen(showBar); } else finishSong(false); }
       else if (S.loading) return;
       else if (k === KEY.INFO) toggleTimingHud();
       else if (k === KEY.GREEN) syncLineNow();
@@ -1638,8 +1786,7 @@
     var el = e.target.closest ? e.target.closest(".f") : null;
     if (el && scope().contains(el)) { var was = cur() === el; setFocus(el, true); if (was || !el.classList.contains("tab")) activate(el); return; }
     if (osk || !$("modal").hidden) return;
-    if (SC === "out" && !entering) { var gv = $("goVideo"); if (gv && e.target && gv.contains(e.target)) FSN.go("video"); else enterBar(); }
-    else if (SC === "sing" && CHK) endCheck(true);
+    if (SC === "sing" && CHK) endCheck(true);
     else if (SC === "sing" && INT) endIntermission(true);
     else if (SC === "sing" && S && !S.loading) { if (S.player.playing()) S.player.pause(); else { if (S.flash === "PAUSED — OK TO RESUME") { S.flash = ""; clearTimeout(osdT); } S.player.resume(); } }
   });
@@ -1647,16 +1794,41 @@
   pix = new PixLyrics($("lyCv"));
   applyLights(); setInterval(applyLights, 60000);
   try { lineStart(); } catch (e) {}
+  if (queue.length > 0) prefetchSoon();
 
   // ---------- open up ----------
   fit();
   var fnvAtmos = (store.get("fnv-prefs", {}) || {}).atmos;
   if (fnvAtmos === "calm" || fnvAtmos === "light") document.documentElement.classList.add("calm");
   $("stage").classList.toggle("bigly", !!prefs.big);
-  $("grain").style.backgroundImage = "url(" + grainTexture() + ")";
   Array.prototype.forEach.call(document.querySelectorAll(".rain.near i"), function (i) { i.style.backgroundImage = dropTile(320, 22, 26, 52, 2.2, .3, .6, 31); });
   Array.prototype.forEach.call(document.querySelectorAll(".rain.far i"), function (i) { i.style.backgroundImage = dropTile(220, 40, 12, 26, 1.4, .22, .5, 57); });
-  function open() { showBar(); if (FSN && typeof FSN.isWalking === "function" && FSN.isWalking()) $("fade").classList.remove("on"); else setTimeout(function () { $("fade").classList.remove("on"); }, 350); }
-  try { if (document.fonts && document.fonts.load) { var opened = false, o1 = function () { if (!opened) { opened = true; open(); } }; Promise.all([document.fonts.load("40px Caprasimo"), document.fonts.load("600 20px Oswald"), document.fonts.load("20px VT323"), document.fonts.load("bold 19px SNKPix")]).then(o1, o1); setTimeout(o1, 2500); } else open(); } catch (e) { open(); }
-  setInterval(function () { if (SC === "out") { $("oClock").textContent = clockText(); if (Date.now() - outPainted > 20 * 60000 && !entering) paintOutside(); } else if (SC === "bar" || SC === "book") lastCall(); }, 30000);
+  function open() {
+    showBar();
+    // the first time you come in, Rhonda says hello; on notable nights, a quiet passing line once per session
+    var first = !store.get("snk-met", false);
+    if (first) {
+      store.set("snk-met", true);
+      setTimeout(function () { if (SC === "bar") say(rhondaGreeting(true), HOST, 6500); }, 1200);
+    } else if (!queue.length) {
+      var greeted = false;
+      try { greeted = !!sessionStorage.getItem("snk-greeted"); } catch (e) {}
+      if (!greeted) {
+        var line = rhondaGreeting(false);
+        if (line) {
+          try { sessionStorage.setItem("snk-greeted", "1"); } catch (e) {}
+          setTimeout(function () { if (SC === "bar" && $("modal").hidden && !osk) say(line, HOST, 6000); }, 1400);
+        }
+      }
+    }
+    if (FSN && typeof FSN.isWalking === "function" && FSN.isWalking()) $("fade").classList.remove("on"); else setTimeout(function () { $("fade").classList.remove("on"); }, 350);
+  }
+  try { if (document.fonts && document.fonts.load) { var opened = false, o1 = function () { if (!opened) { opened = true; open(); } }; Promise.all([document.fonts.load("32px \"LR Dot\""), document.fonts.load("600 40px \"LR Sign\""), document.fonts.load("bold 19px SNKPix")]).then(o1, o1); setTimeout(o1, 2500); } else open(); } catch (e) { open(); }
+  setInterval(function () { if (SC === "bar" || SC === "book") lastCall(); }, 30000);
+  function onWorldChange() {
+    setWet();
+    applyLights();
+    if (SC === "sing" && prefs.screen !== "classic") paintWindow();
+  }
+  onWorldChange(); WORLD.watch(onWorldChange);
   FSN.ackBoot("karaoke", APP_VERSION);

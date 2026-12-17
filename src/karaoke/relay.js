@@ -8,7 +8,28 @@
     str = String(str).replace(/-/g, "+").replace(/_/g, "/"); while (str.length % 4) str += "=";
     var s = atob(str), u = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u;
   }
-  function toBytes(str) { var s = unescape(encodeURIComponent(str)), u = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; }
+  function cleanSurrogates(str) {
+    var s = String(str == null ? "" : str), out = "";
+    for (var i = 0; i < s.length; i++) {
+      var c = s.charCodeAt(i);
+      if (c >= 0xD800 && c <= 0xDBFF) {
+        var n = i + 1 < s.length ? s.charCodeAt(i + 1) : 0;
+        if (n >= 0xDC00 && n <= 0xDFFF) { out += s.charAt(i) + s.charAt(i + 1); i++; }
+      } else if (c < 0xDC00 || c > 0xDFFF) {
+        out += s.charAt(i);
+      }
+    }
+    return out;
+  }
+  function toBytes(str) {
+    var clean = cleanSurrogates(str);
+    if (typeof TextEncoder !== "undefined") {
+      try { return new TextEncoder().encode(clean); } catch (e) {}
+    }
+    var s = unescape(encodeURIComponent(clean)), u = new Uint8Array(s.length);
+    for (var i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
+    return u;
+  }
   function fromBytes(u) { var s = ""; for (var i = 0; i < u.length; i++) s += String.fromCharCode(u[i]); return decodeURIComponent(escape(s)); }
   function seal(obj, key) {
     var nonce = nacl.randomBytes(24), box = nacl.secretbox(toBytes(JSON.stringify(obj)), nonce, key), out = new Uint8Array(24 + box.length);
@@ -23,21 +44,55 @@
     return s;
   }
   function relaySend(topic, obj, key) {
-    obj.ts = Date.now();
-    return fetch(relayBase() + "/" + topic, { method: "POST", body: seal(obj, key) }).then(function (r) { if (!r.ok) { var e = new Error("relay " + r.status); e.status = r.status; throw e; } });
+    return Promise.resolve().then(function () {
+      obj.ts = Date.now();
+      return fetch(relayBase() + "/" + topic, { method: "POST", body: seal(obj, key) });
+    }).then(function (r) { if (!r.ok) { var e = new Error("relay " + r.status); e.status = r.status; throw e; } });
   }
   // keeps one listening connection open, and reopens it (catching up on anything missed) when it drops
   function relayListen(topic, key, onMsg, onState) {
-    var es = null, seen = {}, seenOrder = [], last = Math.floor(Date.now() / 1000), dead = false, retry = null, delay = 5000;
+    var es = null, seen = {}, seenOrder = [], nowSec = Math.floor(Date.now() / 1000), last = nowSec, dead = false, retry = null, delay = 5000;
+    var stateKey = "snk-relay-" + topic;
+    function markSeen(k) {
+      if (!k || seen[k]) return;
+      seen[k] = 1;
+      seenOrder.push(k);
+      while (seenOrder.length > 500) { delete seen[seenOrder.shift()]; }
+    }
+    function loadState() {
+      try {
+        var raw = sessionStorage.getItem(stateKey);
+        if (!raw) return;
+        var st = JSON.parse(raw);
+        if (st && typeof st.last === "number" && st.last > nowSec - 600 && st.last <= nowSec + 60) {
+          last = Math.floor(st.last);
+        }
+        if (st && Array.isArray(st.seen)) {
+          for (var i = 0; i < st.seen.length; i++) {
+            if (typeof st.seen[i] === "string") markSeen(st.seen[i]);
+          }
+        }
+      } catch (e) {}
+    }
+    function saveState() {
+      try {
+        sessionStorage.setItem(stateKey, JSON.stringify({ last: last, seen: seenOrder.slice(-500) }));
+      } catch (e) {}
+    }
+    loadState();
     function open() {
       if (dead) return;
       try { es = new EventSource(relayBase() + "/" + topic + "/sse?since=" + last); } catch (e) { onState(false); retry = setTimeout(open, delay); delay = Math.min(40000, delay * 2); return; }
       es.onopen = function () { delay = 5000; onState(true); };
       es.onmessage = function (e) {
         var d; try { d = JSON.parse(e.data); } catch (x) { return; }
-        if (!d || d.event !== "message" || !d.message || seen[d.id]) return;
-        seen[d.id] = 1; seenOrder.push(d.id); if (seenOrder.length > 500) { delete seen[seenOrder.shift()]; }
-        if (d.time) last = d.time;
+        if (!d || d.event !== "message" || !d.message) return;
+        var nk = "n:" + String(d.message).slice(0, 32);
+        if ((d.id && seen[d.id]) || seen[nk]) return;
+        if (d.id) markSeen(d.id);
+        markSeen(nk);
+        if (d.time && d.time > last) last = d.time;
+        saveState();
         var m = unseal(d.message, key);
         // old slips left on the relay are ignored (ten minutes covers a phone whose clock runs a little off)
         if (m && typeof m === "object" && typeof m.ts === "number" && Math.abs(Date.now() - m.ts) < 600000) onMsg(m);
@@ -49,6 +104,16 @@
         retry = setTimeout(open, wait);
       };
     }
+    function reconnect() {
+      if (dead) return;
+      clearTimeout(retry);
+      delay = 5000;
+      if (es) { try { es.close(); } catch (e) {} es = null; }
+      open();
+    }
     open();
-    return { close: function () { dead = true; clearTimeout(retry); if (es) try { es.close(); } catch (e) {} } };
+    return {
+      close: function () { dead = true; clearTimeout(retry); if (es) try { es.close(); } catch (e) {} },
+      reconnect: reconnect
+    };
   }

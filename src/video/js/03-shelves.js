@@ -18,10 +18,10 @@
     if (g.indexOf("Horror") !== -1 || g.indexOf("Crime") !== -1) return "R";
     return "PG";
   }
-  function deepLink(it) {
-    var t = it.type === "series" ? "series" : "movie";
-    if (it.videoId) return "stremio:///detail/" + t + "/" + it.id + "/" + idPath(it.videoId);
-    return t === "movie" ? "stremio:///detail/movie/" + it.id + "/" + it.id : "stremio:///detail/series/" + it.id;
+  function deepLink(it, vid) {
+    var t = it.type === "series" ? "series" : "movie", id = encodeURIComponent(it.id), v = vid || it.videoId;
+    if (v) return "stremio:///detail/" + t + "/" + id + "/" + idPath(v);
+    return t === "movie" ? "stremio:///detail/movie/" + id + "/" + id : "stremio:///detail/series/" + id;
   }
   function aisleList(key) {
     var l = items.filter(function (it) { return it.aisles.indexOf(key) !== -1 && visible(it); });
@@ -153,7 +153,7 @@
     var html = "";
     allAisles().forEach(function (a) {
       if (a.key !== "new" && a.key !== aisle && !aisleList(a.key).length) return;
-      html += '<button class="sign' + (a.key === "season" ? " seasonal" : "") + (a.key === aisle ? " current" : "") + '" data-aisle="' + a.key + '">' + esc(a.key === "new" && rewindYear() ? "New in " + rewindYear() : a.label) + "</button>";
+      html += '<button class="sign' + (a.key === "season" ? " seasonal" : "") + (a.key === aisle ? " current" : "") + '" data-aisle="' + esc(a.key) + '">' + esc(a.key === "new" && rewindYear() ? "New in " + rewindYear() : a.label) + "</button>";
     });
     $("signs").innerHTML = html;
     signArrows();
@@ -323,20 +323,13 @@
     if (fid) rows.forEach(function (row, r) { if (rowKinds[r] !== "shelf") return; row.forEach(function (el, c) { if (el.getAttribute("data-id") === fid) focus = { r: r, c: c }; }); });
   }
   function renderAll(keepFocus) {
-    renderSigns(); if (keepFocus) redrawShelves(); else { renderShelves(); rebuildRows(); } updateCounter(); updateOSD();
+    renderSigns(); if (keepFocus) redrawShelves(); else { renderShelves(); rebuildRows(); } updateCounter();
     if (!keepFocus) focus = { r: rowKinds.indexOf("shelf") !== -1 ? rowKinds.indexOf("shelf") : 0, c: 0 };
     clampFocus(); applyFocus(true);
   }
   function clampFocus() {
     focus.r = Math.max(0, Math.min(focus.r, rows.length - 1));
     focus.c = Math.max(0, Math.min(focus.c, rows[focus.r].length - 1));
-  }
-
-  function updateOSD() {
-    var d = new Date(), h = d.getHours(), m = d.getMinutes();
-    var days = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
-    var y = rewindYear();
-    $("osdR").textContent = y ? "SAT 8:00PM " + y : days[d.getDay()] + " " + ((h % 12) || 12) + ":" + (m < 10 ? "0" : "") + m + (h < 12 ? "AM" : "PM");
   }
 
   var tvLayoutCache = null;
@@ -455,93 +448,22 @@
   }
   function selectAisle(key) {
     aisle = key;
+    var signs = document.querySelectorAll("#signs .sign"), found = false;
+    Array.prototype.forEach.call(signs, function (s) {
+      if (s.getAttribute("data-aisle") === key) found = true;
+    });
+    if (!found) renderSigns();
     Array.prototype.forEach.call(document.querySelectorAll("#signs .sign"), function (s) {
       s.classList.toggle("current", s.getAttribute("data-aisle") === key);
     });
     renderShelves(); rebuildRows(); noteShown(key);
     focus.r = rowKinds.indexOf("signs");
-    rows[focus.r].forEach(function (el, i) { if (el.getAttribute("data-aisle") === key) focus.c = i; });
+    focus.c = 0;
+    if (rows[focus.r]) rows[focus.r].forEach(function (el, i) { if (el.getAttribute("data-aisle") === key) focus.c = i; });
     applyFocus();
-    var first = aisleList(key)[0]; if (first) tvSchedule(first);
   }
 
-  // ---------- the CRT ----------
-  var tvTimer = null, trailerTimer = null, tvCurrent = null;
-  // ---------- the marquee board ----------
-  var mqT = null, mqKey = "";
-  function wrapWords(text, max) {
-    var words = String(text).toUpperCase().split(/\s+/), lines = [""];
-    words.forEach(function (w) {
-      var cur = lines[lines.length - 1];
-      if (!cur) lines[lines.length - 1] = w;
-      else if ((cur + " " + w).length <= max) lines[lines.length - 1] = cur + " " + w;
-      else lines.push(w);
-    });
-    return lines.map(function (l) { return l.length > max ? l.slice(0, max - 1) + "…" : l; });
-  }
-  function marqueeLines(it, blind) {
-    var a = allAisles().filter(function (x) { return x.key === aisle; })[0];
-    if (blind) return { head: "BLIND DATE", rows: [["NO PEEKING"], ["? ? ?"], ["UNWRAP AT HOME", 1]] };
-    if (!it && rewindYear()) {
-      return { head: "REWIND NIGHT", rows: [[(a ? a.label : "The store").toUpperCase().slice(0, 18)], ["ONLY TAPES OUT BY " + rewindYear(), 1], [aisleList(aisle).length + (aisleList(aisle).length === 1 ? " TAPE" : " TAPES") + " ON THE SHELF", 1]] };
-    }
-    if (!it) {
-      var name = a ? a.label : "Welcome", n = aisleList(aisle).length;
-      return { head: "NOW ON THE SHELF", rows: wrapWords(name, 18).slice(0, 2).map(function (l) { return [l]; }).concat([[n ? n + (n === 1 ? " TAPE" : " TAPES") + " IN THIS AISLE" : "PICK AN AISLE", 1]]) };
-    }
-    var m = metaCache[it.id] || {};
-    var title = wrapWords(it.name, 20);
-    var mins = parseInt(m.runtime || it.runtime, 10);
-    var facts = [it.year, mins ? mins + " MIN" : "", rating(it), m.imdbRating ? "★" + m.imdbRating : ""].filter(Boolean).join(" · ");
-    var rows = title.length > 2 ? [[title[0]], [title[1].length > 19 ? title[1] : title[1] + "…"]] : title.map(function (l) { return [l]; });
-    if (rows.length < 2) rows.push([((it.genres && it.genres[0]) || (it.type === "series" ? "Television" : "Feature")).toUpperCase(), 1]);
-    rows.push([facts || "VHS · HI-FI STEREO", 1]);
-    return { head: it.aisles.indexOf("new") !== -1 ? "NEW RELEASE" : it.type === "series" ? "NOW ON TV" : "NOW ON THE SHELF", rows: rows };
-  }
-  function drawMarquee(data) {
-    var key = data.head + "|" + data.rows.map(function (r) { return r[0]; }).join("|");
-    if (key === mqKey) return;
-    mqKey = key;
-    $("mqHead").textContent = data.head;
-    var k = 0;
-    $("mqRows").innerHTML = data.rows.map(function (r) {
-      var txt = String(r[0]), html = "";
-      for (var i = 0; i < txt.length; i++) {
-        var ch = txt[i], cls = ch === " " ? "sp" : (ch === "★" ? "red" : "");
-        html += '<b class="' + cls + '">' + (ch === " " ? "&nbsp;" : esc(ch)) + "</b>";
-      }
-      return '<div class="mq-row' + (r[1] ? " sm" : "") + '">' + html + "</div>";
-    }).join("");
-  }
-  function marqueeFor(it, blind) {
-    clearTimeout(mqT);
-    // wait until browsing pauses, then change the letters (and again once the details arrive)
-    mqT = setTimeout(function () {
-      drawMarquee(marqueeLines(it, blind));
-      if (it && !blind && !metaCache[it.id]) getMeta(it).then(function () {
-        var el = rows[focus.r] && rows[focus.r][focus.c];
-        if (el && el.getAttribute("data-id") === it.id) drawMarquee(marqueeLines(it));
-      });
-    }, 280);
-  }
-  function tvBlind(it) {
-    clearTimeout(tvTimer); clearTimeout(trailerTimer);
-    if (!it || tvCurrent === "blind:" + it.id) return;
-    tvCurrent = "blind:" + it.id; $("tvFrame").innerHTML = ""; $("tvStill").style.backgroundImage = "";
-    staticBurst(200);
-    var card = $("tvCard"); card.style.display = "";
-    card.innerHTML = '<span class="k">BLIND DATE</span><span class="t">? ? ?</span><span class="s">No peeking. Pick it up to unwrap it.</span>';
-    $("osdL").textContent = "PAUSE ❚❚";
-  }
-  function tvSchedule(it) {
-    clearTimeout(tvTimer); clearTimeout(trailerTimer);
-    if (atDoor || !it || (tvCurrent === it.id)) return;
-    $("tvFrame").innerHTML = "";
-    // wait until you've stopped on a tape before changing the picture: scrolling past costs nothing
-    tvTimer = setTimeout(function () { tvShow(it); }, 950);
-  }
-  // YouTube reports trouble (removed, region-locked, embedding off) through messages; if it does,
-  // the corner TV goes back to the still instead of showing an error card.
+  // ---------- YouTube trailers ----------
   // Like Karaoke, embeds route through player.html on GitHub Pages so YouTube sees a real website
   // origin on TizenBrew (avoiding Error 152/153), falling back to a direct embed if the wrapper stalls.
   var YT_DIRECT_ORIGIN = "https://www.youtube-nocookie.com";
@@ -576,6 +498,13 @@
       (o.loop ? "&loop=1&playlist=" + v : "") + org;
   }
   var ytFrames = [];
+  function pruneYtFrames() {
+    ytFrames = ytFrames.filter(function (x) {
+      if (x.frame && document.body.contains(x.frame)) return true;
+      clearTimeout(x.wrapT);
+      return false;
+    });
+  }
   // Every trailer goes through here: no controls, no keyboard, no related videos, no annotations, and captions are
   // switched off as soon as the player answers.
   function ytHTML(id, o) {
@@ -594,10 +523,12 @@
   var trailerView = null;
   function playTrailer(it, ids) {
     closeTrailer();
-    clearTimeout(trailerTimer); $("tvFrame").innerHTML = ""; tvCurrent = null; stopHum();
+    stopHum();
     var el = document.createElement("div"); el.className = "trailer-view";
     document.body.appendChild(el);
     var tv = trailerView = { el: el, n: 0, osdT: 0 };
+    if (typeof storeMusic === "function") storeMusic();
+    if (typeof updateClockState === "function") updateClockState();
     function show(n) {
       if (trailerView !== tv) return;
       if (n >= ids.length) { closeTrailer(); toast("YouTube won't play that trailer on this TV", 3000); return; }
@@ -615,8 +546,11 @@
     var tv = trailerView; if (!tv) return;
     trailerView = null; clearTimeout(tv.osdT);
     tv.el.innerHTML = ""; if (tv.el.parentNode) tv.el.parentNode.removeChild(tv.el);
+    pruneYtFrames();
     if (modal) modalFocus(true);
-    if (prefs.sound && !P && !landingOn && !sleepHold) startHum(true);
+    if (prefs.sound && !P && !sleepHold) startHum(true);
+    if (typeof storeMusic === "function") storeMusic();
+    if (typeof updateClockState === "function") updateClockState();
   }
   function trailerKey(k) {
     if (k === KEY.BACK || k === KEY.ESC || k === KEY.BKSP || k === KEY.OK || k === MEDIA.STOP || k === MEDIA.PLAYPAUSE) { sfx("close"); closeTrailer(); return; }
@@ -636,11 +570,7 @@
   // h: { playing, ended, error }, each optional
   function ytWatch(frame, h) {
     if (!frame) return;
-    ytFrames = ytFrames.filter(function (x) {
-      if (document.body.contains(x.frame)) return true;
-      clearTimeout(x.wrapT);
-      return false;
-    });
+    pruneYtFrames();
     var wrapOrigin = frame.getAttribute("data-yt-wrap") || "";
     var direct = frame.getAttribute("data-yt-direct") || "";
     var rec = { frame: frame, h: h || {}, on: false, wrapped: !!wrapOrigin, wrapOrigin: wrapOrigin, wrapOK: false, got: false, wrapT: null };
@@ -681,51 +611,4 @@
     }
     else if (st === 0 && rec.h.ended) rec.h.ended();
   });
-  function watchTrailer(frame, id) {
-    var ok = false;
-    ytWatch(frame, { playing: function () { ok = true; }, error: function () { if (!ok && tvCurrent === id) { $("tvFrame").innerHTML = ""; $("osdL").textContent = "PLAY ▶"; } } });
-  }
-  function tvShow(it) {
-    tvCurrent = it.id;
-    $("osdL").textContent = "PLAY ▶";
-    (function () {
-      if (tvCurrent !== it.id) return;
-      var card = $("tvCard"), still = $("tvStill");
-      card.innerHTML = '<span class="k">NOW SHOWING</span><span class="t">' + esc(it.name) + '</span><span class="s">' +
-        esc([it.year, it.director || (it.genres || [])[0]].filter(Boolean).join(" · ")) + "</span>";
-      card.style.display = "";
-      still.style.backgroundImage = "";
-      if (!live || isLight()) return;
-      getMeta(it).then(function (m) {
-        if (tvCurrent !== it.id) return;
-        if (m.background) {
-          var img = new Image();
-          var show = function () { if (tvCurrent !== it.id) return; still.style.backgroundImage = cssUrl(m.background); card.style.display = "none"; };
-          img.src = m.background;
-          // decode away from the main thread where the browser can, so the still never stalls a key press
-          if (img.decode) img.decode().then(show, function () {}); else img.onload = show;
-        }
-        if (prefs.trailers && m.trailers.length) {
-          trailerTimer = setTimeout(function () {
-            if (tvCurrent !== it.id || modal) return;
-            $("tvFrame").innerHTML = ytHTML(m.trailers[0], { mute: !prefs.sound, loop: true, title: "Trailer: " + it.name });
-            $("osdL").textContent = "TRAILER ▶"; sfx("degauss");
-            watchTrailer($("tvFrame").querySelector("iframe"), it.id);
-          }, 2600);
-        }
-      });
-    })();
-  }
-  var noiseCtx = $("tvNoise").getContext("2d");
-  function staticBurst(ms) {
-    if (isCalm()) return;
-    var cv = $("tvNoise"); cv.classList.add("on");
-    var end = Date.now() + ms, img = noiseCtx.createImageData(80, 60), d = img.data;
-    (function frame() {
-      for (var i = 0; i < d.length; i += 4) { var v = Math.random() * 255 | 0; d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255; }
-      noiseCtx.putImageData(img, 0, 0);
-      if (Date.now() < end) requestAnimationFrame(frame); else cv.classList.remove("on");
-    })();
-    sfx("static");
-  }
 
