@@ -1,0 +1,22 @@
+{
+  "ref": "16ca8f7f30290f4897185c935ba70df2cf5d601f",
+  "version": "1.1.0",
+  "venues": {
+    "street": {
+      "ref": "16ca8f7f30290f4897185c935ba70df2cf5d601f",
+      "version": "1.1.0",
+      "sha256": "a49240b373ed24af60eb3e3fea195a44ec1272689063626a28bf8ed7d5084aeb"
+    },
+    "video": {
+      "ref": "16ca8f7f30290f4897185c935ba70df2cf5d601f",
+      "version": "0.23.0",
+      "sha256": "a04382a35bd7967958348d5e6b1e7941c6572c161a180490f5de969be99d5cb2"
+    },
+    "karaoke": {
+      "ref": "16ca8f7f30290f4897185c935ba70df2cf5d601f",
+      "version": "0.8.0",
+      "sha256": "a8b26b8ec1556c6f110d12e6053c2b57caf9d76f633ba011cc19fe040e1c83d3"
+    }
+  },
+  "note": "Per-venue release manifest. Run python3 src/build.py (optionally with --ref-video / --ref-karaoke / --ref-street / --ref-all) to rebuild and refresh versions & sha256 hashes."
+}
