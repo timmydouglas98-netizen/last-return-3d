@@ -3,8 +3,23 @@ function roomView(root,scene,title,spots,start,choose,back,tick,opts){
  var current=start,timer,active=true,controls,clock,buttons,air,venue=start,weather=1,detail=false;
  opts=opts||{};
  root.classList.add('lr-room');
- root.innerHTML='<canvas class="lr-air" width="800" height="450"></canvas><div class="lr-vignette"></div><div class="lr-chrome"><div class="lr-header"><strong></strong><time></time></div><div class="lr-bottom"><div><div class="lr-label"></div><div class="lr-sub"></div></div><div class="lr-controls"></div></div></div>';
+ root.innerHTML='<canvas class="lr-town" width="960" height="540"></canvas><canvas class="lr-air" width="800" height="450"></canvas><div class="lr-vignette"></div><div class="lr-chrome"><div class="lr-header"><strong></strong><time></time></div><div class="lr-bottom"><div><div class="lr-label"></div><div class="lr-sub"></div></div><div class="lr-controls"></div></div></div>';
  var get=function(s){return root.querySelector(s)};
+ var live,cv=get('.lr-town'),startZoom=0,busy=false;
+ if(typeof neighbourhood==='function'){
+   try{live=neighbourhood(cv,scene)}catch(e){console.warn(e)}
+   cv.addEventListener('webglcontextlost',function(){live=null;cv.style.visibility='hidden'})
+ }
+ if(live){
+  var xy=[[[651,435],[1410,435]],[[350,573],[860,410],[1380,312],[1760,529],[1630,687],[1400,510],[655,667],[164,804],[1375,762]],[[521,572],[1224,500],[1652,357],[137,577],[1652,738],[1613,529],[182,818]]][scene];
+  spots.forEach(function(s,i){s[0]=xy[i][0];s[1]=xy[i][1]})
+ }
+ function openSpot(i){
+  if(busy)return;
+  if(!live||opts.calm&&opts.calm()||i===spots.length-2&&scene===1||scene===2&&i===6){choose(i);return}
+  busy=true;startZoom=performance.now();root.classList.add('lr-close');
+  setTimeout(function(){busy=false;startZoom=0;root.classList.remove('lr-close');choose(i)},350)
+ }
  get('strong').textContent=title;
  function time(){var d=new Date();get('time').textContent=['SUN','MON','TUE','WED','THU','FRI','SAT'][d.getDay()]+'  '+(d.getHours()%12||12)+':'+('0'+d.getMinutes()).slice(-2)+(d.getHours()<12?' AM':' PM')}
  time();setInterval(time,15000);
@@ -17,11 +32,11 @@ function roomView(root,scene,title,spots,start,choose,back,tick,opts){
    var a=spots[current];get('.lr-label').textContent=label(a[2]);get('.lr-sub').textContent=label(a[3])||'';
    venue=current;wake();
  }
- function focus(i){if(i===current){wake();return}current=i;paint();tick(i)}
+ function focus(i){if(busy)return;if(i===current){wake();return}current=i;paint();tick(i)}
  function key(k){
-   if(!active)return false;
+   if(!active)return false;if(busy)return true;
    wake();
-   if(k===13||k===415||k===10252){choose(current);return true}
+   if(k===13||k===415||k===10252){openSpot(current);return true}
    if(k===10009||k===27||k===8){back();return true}
    if(k<37||k>40)return false;
    if(!scene){focus(1-current);return true}
@@ -39,7 +54,7 @@ function roomView(root,scene,title,spots,start,choose,back,tick,opts){
  buttons=spots.map(function(a,i){
    var b=document.createElement('button');b.className='lr-pin'+(scene?'':' lr-door');b.style.left=a[0]+'px';b.style.top=a[1]+'px';
    b.innerHTML=(scene?'<span></span>':'')+'<i></i>';if(scene)b.firstChild.textContent=a[4]||label(a[2]);
-   b.setAttribute('aria-label',label(a[2]));b.onmouseenter=function(){focus(i)};b.onclick=function(e){e.stopPropagation();focus(i);choose(i)};root.appendChild(b);return b
+   b.setAttribute('aria-label',label(a[2]));b.onmouseenter=function(){focus(i)};b.onclick=function(e){e.stopPropagation();focus(i);openSpot(i)};root.appendChild(b);return b
  });
  controls=get('.lr-controls');
  function ctrl(code,cap,txt){var b=document.createElement('button');b.innerHTML='<b>'+cap+'</b>'+txt;b.onclick=function(e){e.stopPropagation();key(code)};controls.appendChild(b)}
@@ -47,7 +62,7 @@ function roomView(root,scene,title,spots,start,choose,back,tick,opts){
  root.onmousemove=wake;
  root.addEventListener('click',function(e){if(e.target===root)wake()});
  paint();setInterval(function(){if(active&&!root.hidden&&!root.classList.contains('lr-rest'))get('.lr-sub').textContent=label(spots[current][3])||''},3000);
- var g=get('canvas').getContext('2d');
+ var g=get('.lr-air').getContext('2d');
  function cue(kind){if(opts.car)opts.car()}
  let last=-1,pass=false,particles=Array.from({length:470},()=>[Math.random()*800,Math.random()*450,Math.random(),Math.random()*6.28]);
 function light(x,y,w,h,c,a){
@@ -68,16 +83,24 @@ function car(x){
  g.fillStyle='#e64a31';g.fillRect(x-137,403,14,8);light(x-132,408,34,16,'255,45,20',.54);g.fillStyle='#ffe9b0';g.fillRect(x+119,407,12,8);light(x+129,411,29,17,'255,213,135',.6)
 }
 function draw(ms){
- requestAnimationFrame(draw);if(ms-last<65||!active||root.hidden||document.hidden||!root.offsetWidth)return;last=ms;
- if(opts.calm&&opts.calm()){g.clearRect(0,0,800,450);return}
+ requestAnimationFrame(draw);if(ms-last<(startZoom?32:65)||!active||root.hidden||document.hidden||!root.offsetWidth)return;last=ms;
+ var calm=opts.calm&&opts.calm();
+ if(calm&&!live){g.clearRect(0,0,800,450);return}
  let t=ms/1000;g.clearRect(0,0,800,450);
+ if(live){
+  var z=startZoom?Math.min(1,(ms-startZoom)/350):0;
+  live(calm?2:t,venue,spots,light,z*z*(3-2*z))
+  if(calm)return
+  if(scene)return
+ }
  if(!scene){
  let q=(t+15)%24;
- if(q<5){if(!pass)cue('car');pass=true;car(-190+q*240)}else pass=false;
- let pulse=Math.sin(t*4)*.018+(t%11.3<.14?.11:0);
+ if(q<5){if(!pass)cue('car');pass=true;if(!live)car(-190+q*240)}else pass=false;
+ if(!live){let pulse=Math.sin(t*4)*.018+(t%11.3<.14?.11:0);
  light(585,189,104,45,'255,62,29',.095+pulse);light(743,43,45,34,'255,185,84',.14+.024*Math.sin(t*6));light(405,162,4,4,'255,30,10',Math.pow(Math.max(0,Math.cos(t*2)),12)*.85);
  light(venue?566:257,272,67,84,venue?'255,130,50':'255,235,154',.16);
  for(let i=0;i<6;i++){g.fillStyle='#ffecba88';g.fillRect(744+Math.sin(t*3+i*3)*13+Math.sin(t*6+i)*4,54+i*4+Math.sin(t*4+i)*11,1,.7)}
+ }
  if(weather!==1)for(let [u,v,z,h] of particles){
  let snow=weather===2,x=(u+1600+(snow?Math.sin(t*.75+h)*9:0)+t*(snow?7:22)*(1+z))%800,y=(v+t*(snow?10+z*23:195+z*230))%450;
  let a=(.09+.25*z)*(snow?1:.51);g.fillStyle=g.strokeStyle='rgba(214,227,255,'+a+')';

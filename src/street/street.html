@@ -7,7 +7,7 @@ html,body{margin:0;background:#070612;overflow:hidden}
 <script>
 (function(){
 "use strict";
-var APP_VERSION = "1.1.0";
+var APP_VERSION = "1.2.0";
 /* @@SHARED_VENUE_BRIDGE@@ */
 /* @@SHARED_ART_KIT@@ */
 /* @@SHARED_WORLD@@ */
@@ -31,10 +31,10 @@ function back(){
  armed=Date.now();stripView.message('Press Back again to exit');setTimeout(stripView.paint,3000)
 }
 var stripView=roomView(root,0,'The Strip',[
- [616,539,vp.storeName||'Friday Night Video','Browse the tapes  /  Pick up where you left off'],
- [1358,539,bp.barName||'Saturday Night Karaoke','Choose a song  /  Send a request from your phone']
+ [616,539,vp.storeName||'Friday Night Video','Browse the tapes   ·  Pick up where you left off'],
+ [1358,539,bp.barName||'Saturday Night Karaoke','Choose a song   ·  Send a request from your phone']
 ],venue,visit,back,change,{car:function(){cue('car')},calm:function(){return vp.atmos==='calm'}});
-function sky(){var w=WORLD.weather();weather=w==='snow'?2:/rain|storm|drizzle|shower/.test(w)||(!vp.wxPlace&&(!vp.wxMode||vp.wxMode==='live'))?0:1;stripView.weather(weather);root.classList.remove('day','golden');root.classList.add(vp.outside==='sunset'?'golden':WORLD.mode());mix()}
+function sky(){var w=WORLD.weather();weather=w==='snow'?2:/rain|storm|drizzle|shower/.test(w)?0:1;stripView.weather(weather);root.classList.remove('day','golden');root.classList.add(vp.outside==='sunset'?'golden':WORLD.mode());mix()}
 sky();WORLD.refresh(sky);setInterval(sky,60000);
 function sound(){muted=!muted;try{localStorage.setItem('lr-muted',JSON.stringify(muted))}catch(e){}unlock();mix();stripView.message(muted?'Street sound off':'Street sound on');setTimeout(stripView.paint,1400)}
 document.addEventListener('keydown',function(e){var k=e.keyCode;if(e.repeat)return;if(k===406||k===77)sound();else if(!stripView.key(k))return;e.preventDefault()});

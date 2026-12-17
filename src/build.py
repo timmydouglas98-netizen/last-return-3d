@@ -194,7 +194,15 @@ def main():
         photo = base64.b64encode((HERE / "scenes" / (str(index) + ".jpg")).read_bytes()).decode()
         css = read("scenes/room.css") + "\n" + selector + "{background-image:url(data:image/jpeg;base64," + photo + ")}"
         html = html.replace("</style>", "</style><style>" + css + "</style>", 1)
-        html = replace_once(html, "/* ROOM_ENGINE */", read("scenes/room.js"), selector)
+        head, tail = html.rsplit("</style>",1)
+        html = head + "\n" + read("scenes/menu.css") + "</style>" + tail
+        art = []
+        if index != 2:
+            for movie in json.loads((ROOT/"prototype/src/movies.json").read_text())[:16]:
+                data = (ROOT/"prototype/src/covers"/(movie[0]+".webp")).read_bytes()
+                art.append("data:image/"+("jpeg" if data.startswith(b'\xff\xd8') else "webp")+";base64,"+base64.b64encode(data).decode())
+        engine = read("scenes/town.js").replace("__ART__",json.dumps(art))
+        html = replace_once(html, "/* ROOM_ENGINE */", engine+"\n"+read("scenes/room.js"), selector)
         return html
     street = room(street, 0, "#strip").replace("/* STREET_SCORE */", read("scenes/score.js"))
     store = room(store, 1, "#foyer")

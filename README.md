@@ -1,6 +1,6 @@
 # Last Return • The Strip
 
-An experimental Samsung TV edition of Friday & Saturday Night. Two shops, a fixed camera and a remote. The walking demo lives in the prototype folder.
+An experimental Samsung TV edition of Friday & Saturday Night. Two 3D shops, fixed viewpoints and a remote. Version 0.3.0 draws each scene at 960 × 540 with full-resolution menus. The renderer uses WebGL 1 with a single static batch and one moving batch. If WebGL is unavailable, the illustrated rooms remain playable. The CRT cycles through cover art. The walking demo lives in the prototype folder.
 
 ## On the TV
 

@@ -1,0 +1,28 @@
+.lr-town{visibility:hidden;position:absolute;left:0;top:0;width:100%;height:100%;image-rendering:pixelated}
+.lr-room .lr-chrome{background:linear-gradient(#34203566,transparent 19%,transparent 70%,#341e2cac)}
+.lr-room .lr-header{font:32px Oswald,sans-serif;letter-spacing:1px;top:5%}
+.lr-room .lr-header strong{font:36px Caprasimo,Georgia,serif;text-transform:none;letter-spacing:0;color:#ffefca}
+.lr-header strong:before{height:20px;width:10px;background:#ff8c68;box-shadow:15px 0 #ffcf71,30px 0 #7ad4bd;margin-right:48px}
+.lr-room .lr-label{font:58px/1.13 Caprasimo,Georgia,serif;color:#fff3cd;letter-spacing:-1px}
+.lr-room .lr-sub{font:30px/1.2 Oswald,sans-serif;letter-spacing:.4px;color:#fff2dc}
+.lr-room .lr-controls{font:28px Oswald,sans-serif;background:#392738dd;padding:4px 17px 5px 0;border-radius:45px}
+.lr-room .lr-controls button{margin-left:6px}
+.lr-controls button b{background:#ffe4aa;color:#462635;text-shadow:none;font:500 23px Oswald,sans-serif;border:0;border-radius:24px;padding:1px 12px}
+.lr-room .lr-pin span{font:27px Oswald,sans-serif;border-radius:22px;padding:3px 16px 6px;background:#382436d9}
+.lr-room .lr-pin.on span{font:31px Caprasimo,Georgia,serif;padding:7px 19px;background:#ffdf92;color:#462636;box-shadow:0 5px #aa4c37}
+.lr-room .lr-pin i{border-radius:50%;border:3px solid #392234}
+.lr-room .lr-pin.on i{background:#fff5c8;box-shadow:0 0 0 5px #fa9055,0 0 28px #ffb36c}
+.lr-room .lr-door{width:700px;height:465px}
+.lr-room .lr-door.on:after{background:radial-gradient(ellipse,#ffbb612c,transparent 68%)}
+.lr-room.lr-close .lr-pin,.lr-room.lr-close .lr-chrome{opacity:0;transition:opacity .17s}
+:root{--blue:#196462;--blue-2:#388887;--red:#b24135;--wall:#dda260;--ink:#392635;--paper:#fff2d5;--carpet:#354559;--wine:#73394b;--amber:#ffd486}
+body .panel,body .card.desk{border-radius:25px;background-color:#fff0d4;border-color:#623b38}
+body .btn,body .sign,body .opt,#bkTabs .tab{border-radius:17px}
+body .btn.focused,body .sign.focused,body .opt.on{background:#a83e33;color:#fff4ce;border-color:#ffc978;box-shadow:0 0 0 3px #fff4d6,0 0 0 6px #6d3534}
+body .opt.on span{color:#fff0ce}
+body .card h3,body .panel h2,#binder h2{font-family:Caprasimo,Georgia,serif;font-weight:400}
+.lr-room .lr-pin:not(.on) span{display:none}
+.lr-room .lr-pin:not(.on) i{background:#fff5df;opacity:.8;width:16px;height:16px;box-shadow:0 0 0 2px #ffe6b8}
+.lr-room .lr-door:not(.on) i{opacity:.55}
+.lr-room .lr-pin.on span{bottom:auto;top:72%}
+.lr-room .lr-door.on i{box-shadow:0 0 0 5px #ff9961,0 0 0 8px #fff2cc,0 0 30px #ffba68}
