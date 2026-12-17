@@ -1,19 +1,19 @@
 {
-  "ref": "main",
+  "ref": "e6a172d55ef3c55dba97487247c40e57fa6ed0ca",
   "version": "1.4.0",
   "venues": {
     "street": {
-      "ref": "main",
+      "ref": "e6a172d55ef3c55dba97487247c40e57fa6ed0ca",
       "version": "1.4.0",
       "sha256": "2ec48100f35007541463665f1a58f3cbc08faad9756b223ad2eca950252a33e2"
     },
     "video": {
-      "ref": "main",
+      "ref": "e6a172d55ef3c55dba97487247c40e57fa6ed0ca",
       "version": "0.25.1",
       "sha256": "8168750d89828e259617be4a63568d65a0a95a1c5910a645ee30b3701f1e60ee"
     },
     "karaoke": {
-      "ref": "main",
+      "ref": "e6a172d55ef3c55dba97487247c40e57fa6ed0ca",
       "version": "0.10.1",
       "sha256": "7e7201ba2b7fb7fb419bcd152b019971138d7d789811000e6339aff0d8b85ae2"
     }
