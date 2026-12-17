@@ -20,6 +20,41 @@ function cutView(fn,instant){
 }
 // The shelf close-up stays composited over the catalogue for one short
 // dissolve. Stop WebGL first. No framebuffer copies or extra render targets.
+// Measure only at the boundary. Both tape rows remain laid out behind
+// the foyer. Offset metrics ignore the focused box's raised cover.
+function rackAim(i,entering){
+ if(entering&&i===1){
+  if(aisle!=='new')selectAisle('new');
+  $('shelf0').scrollLeft=$('shelf1').scrollLeft=0;
+  loadVisibleCovers();
+ }
+ if(!isTV()||!shelfState.faces||shelfState.nRows!==2)return null;
+ var a=$('shelf0'),b=$('shelf1');
+ var first=a.querySelector('.tape'),second=b.querySelector('.tape');
+ if(!first||!second||!first.nextElementSibling)return null;
+ var frame=foyer.getBoundingClientRect(),upper=a.getBoundingClientRect(),lower=b.getBoundingClientRect();
+ var px=(first.nextElementSibling.offsetLeft-first.offsetLeft)/frame.width;
+ var py=(lower.top+second.offsetTop-upper.top-first.offsetTop)/frame.height;
+ if(!(px>.04&&px<.14&&py>.16&&py<.38))return null;
+ var left=(upper.left-frame.left+first.offsetLeft+first.offsetWidth/2-a.scrollLeft)/frame.width;
+ if(left<0)left+=Math.ceil(-left/px)*px;
+ var top=(upper.top-frame.top+first.offsetTop+first.offsetHeight/2)/frame.height;
+ // Reuse only decoded images. Keep remote artwork out of the WebGL atlas.
+ // Each row scrolls independently, so find its own first visible case.
+ var covers=[];
+ if(!shelfState.blind)[a,b].forEach(function(row,r){
+  var offset=row.getBoundingClientRect().left-frame.left-row.scrollLeft;
+  var start=Math.max(0,Math.floor(row.scrollLeft/(px*frame.width)));
+  for(var j=start;j<row.children.length&&j<start+14;j++){
+   var el=row.children[j],cx=(offset+el.offsetLeft+el.offsetWidth/2)/frame.width;
+   if(cx<0||cx>1||el.getAttribute('data-blind'))continue;
+   var img=el.querySelector('.cover img');
+   if(img&&img.complete&&img.naturalWidth)covers.push({img:img,x:cx,y:top+py*r});
+  }
+ });
+ return {left:left,top:top,px:px,py:py,covers:covers,w:first.offsetWidth/frame.width,h:first.offsetHeight/frame.height};
+
+}
 var rememberedTape=null,rackTimer=0;
 function endRackCut(){
  clearTimeout(rackTimer);
@@ -31,8 +66,9 @@ function rackCut(go,opening){
  go();
  if(isCalm()||window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches)return;
  foyer.hidden=false;
+ if(!opening)videoRoom.pullBack();
  foyer.classList.add(opening?'rack-out':'rack-in');
- rackTimer=setTimeout(endRackCut,190);
+ rackTimer=setTimeout(endRackCut,245);
 }
 function enterAisle(key,instant){
  if(key==='cw'&&!aisleList('cw').length){
@@ -42,7 +78,7 @@ function enterAisle(key,instant){
  var wasDoor=atDoor;
  function go(){
   atDoor=false;foyer.hidden=true;videoRoom.active(false);
-  if(key)selectAisle(key);
+  if(key&&aisle!==key)selectAisle(key);
   var r=rowKinds.indexOf('shelf');
   if(r>=0){
    focus={r:r,c:0};
@@ -106,7 +142,7 @@ var videoRoom=roomView(foyer,1,function(){return prefs.storeName||'Friday Night 
  {at:[164,804],flat:[154,853],title:'Back outside',sub:'The Strip, and the karaoke bar next door',pin:'Door',exit:true},
  {at:[1375,762],flat:[1108,841],title:'Return slot',sub:function(){return WORLD.odd('tape')?'There’s a tape in the slot you don’t remember renting':'Look through the tapes you’ve watched'},pin:'Returns'},
  {at:[1252,548],flat:[1028,602],title:'Reservations',sub:function(){var count=aisleList('hold').length;return count?count+' on hold':aisleList('lib').length?'Your library':'No tapes waiting'},pin:'Holds'}
-],0,roomAction,function(){FSN.go('street')},function(){sfx('tick')},{area:'The Strip',calm:isCalm,covered:function(){return !!(modal||osk||P||demoOn||trailerView)}});
+],0,roomAction,function(){FSN.go('street')},function(){sfx('tick')},{area:'The Strip',calm:isCalm,rackAim:rackAim,covered:function(){return !!(modal||osk||P||demoOn||trailerView)}});
 // the strip's tape, heard through the wall; it stops for a film or a trailer
 function storeMusic(){SCORE.set({scene:1,level:prefs.sound?(prefs.quiet?'quiet':'on'):'off',wet:/rain|storm|drizzle/.test(WORLD.weather()),hush:!!(P||trailerView)})}
 setInterval(storeMusic,1000);storeMusic();

@@ -8,8 +8,8 @@ function shader(type,src){let s=gl.createShader(type);gl.shaderSource(s,src);gl.
 // Colour arrives in two parts: col is the surface under the ambient light, lit is what the lamps add. A negative col
 // marks something that glows on its own (signs, lit windows, bulbs); col.r < -1.5 marks the sky (exempt from fog).
 // The fragment ends in PS1 colour: 15 bits with a 4x4 ordered dither.
-shader(gl.VERTEX_SHADER,`attribute vec3 pos,col,lit;attribute vec2 uv;attribute vec4 tile;uniform vec3 eye,fogp;uniform vec4 rot;varying vec2 v;varying vec4 t;varying vec3 c,l;varying float fog;
-void main(){vec3 p=pos-eye;float x=p.x*rot.x+p.z*rot.y;float z=p.x*rot.y-p.z*rot.x;float d=z*rot.z+p.y*rot.w;gl_Position=vec4(x*1.16,(p.y*rot.z-z*rot.w)*2.06222,d*1.0073-0.8029,d);v=uv;t=tile;c=col;l=lit;fog=col.r<-1.5?0.:smoothstep(fogp.x,fogp.y,d)*fogp.z;}`);
+shader(gl.VERTEX_SHADER,`attribute vec3 pos,col,lit;attribute vec2 uv;attribute vec4 tile;uniform vec3 eye,fogp;uniform vec4 rot;uniform float stretch;varying vec2 v;varying vec4 t;varying vec3 c,l;varying float fog;
+void main(){vec3 p=pos-eye;float x=p.x*rot.x+p.z*rot.y;float z=p.x*rot.y-p.z*rot.x;float d=z*rot.z+p.y*rot.w;gl_Position=vec4(x*1.16,(p.y*rot.z-z*rot.w)*2.06222*stretch,d*1.0073-0.8029,d);v=uv;t=tile;c=col;l=lit;fog=col.r<-1.5?0.:smoothstep(fogp.x,fogp.y,d)*fogp.z;}`);
 shader(gl.FRAGMENT_SHADER,`#ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
 #else
@@ -22,7 +22,7 @@ vec3 k=c.r<-1.5?vec3(1.):(c.r<0.?-c:c*tint+l*lamp.x);vec3 o=mix(a.rgb*k,fogc,fog
 if(lamp.y>0.){vec2 q=gl_FragCoord.xy;o=floor(clamp(o,0.,1.)*31.+b2(q*.5)*.25+b2(q))/31.;}
 gl_FragColor=vec4(o,1.);}`);
 gl.linkProgram(prog);if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(prog));shaders.forEach(s=>gl.deleteShader(s));gl.useProgram(prog);gl.enable(gl.DEPTH_TEST);
-const eye=gl.getUniformLocation(prog,'eye'),rot=gl.getUniformLocation(prog,'rot'),U={};['tint','fogc','fogp','lamp'].forEach(k=>U[k]=gl.getUniformLocation(prog,k));const atlas=document.createElement('canvas'),C=atlas.getContext('2d');atlas.width=2048;atlas.height=1024;
+const eye=gl.getUniformLocation(prog,'eye'),rot=gl.getUniformLocation(prog,'rot'),U={};['tint','fogc','fogp','lamp','stretch'].forEach(k=>U[k]=gl.getUniformLocation(prog,k));const atlas=document.createElement('canvas'),C=atlas.getContext('2d');atlas.width=2048;atlas.height=1024;
 let textures={},seed=412,rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
 function tile(id,x,y,w,h,fn){C.save();C.translate(x,y);C.beginPath();C.rect(0,0,w,h);C.clip();fn(w,h);C.restore();textures[id]=[(x+1)/2048,(y+1)/1024,(w-2)/2048,(h-2)/1024]}
 function rect(x,y,w,h,c){C.fillStyle=c;C.fillRect(x,y,w,h)}
@@ -34,7 +34,36 @@ if(id==='ceiling')for(let n=0;n<256;n+=128){rect(n,0,3,256,'#15162288');rect(0,n
 if(id==='carpet')for(let n=0;n<190;n++){C.save();C.translate(rand()*256,rand()*256);C.rotate(rand()*6);rect(0,0,9,2,['#876754','#456087','#775773'][n%3]);C.restore()}
 if(id==='tree'){C.clearRect(0,0,256,256);rect(125,40,7,216,'#0b0c13');for(let n=0;n<360;n++){let y=rand()*228;C.fillStyle=n%2?'#433c57':'#383756';C.beginPath();C.moveTo(128,y-18);C.lineTo(128+(rand()-.5)*y*1.12,y+32);C.lineTo(128,y+20);C.fill()}}
 if(id==='sky'){let grad=C.createLinearGradient(0,0,0,256);grad.addColorStop(0,'#514b97');grad.addColorStop(.67,'#e18495');grad.addColorStop(1,'#ffdd89');rect(0,0,256,256,grad)}
-if(id!=='white'&&id!=='tree'){let a=C.getImageData(0,0,256,256);for(let k=0;k<a.data.length;k+=4){let r=(rand()-.5)*(id==='sky'?5:id==='road'?38:26);for(let j=0;j<3;j++)a.data[k+j]+=r}C.putImageData(a,0,0)}
+// Scars follow the material, so they stay put when the camera moves.
+if(!scene){
+ if(id==='brick'||id==='roof'||id==='wood'){
+  for(let i=0;i<74;i++){
+   let x=rand()*256,y=rand()*256
+   rect(x,y,1+rand()*4,rand()*37,'#241c251d')
+   rect(x,y,rand()*8,1,rand()<.5?'#f4d3a63b':'#1e1a2755')
+  }
+  if(id==='roof')for(let x=0;x<256;x+=16){
+   rect(x+4,0,2,256,'#eedcb933')
+   for(let j=0;j<4;j++){
+    rect(x+6,j*64+7,2,2,'#211a27')
+    rect(x+5,j*64+9,3,rand()*28,'#8b432843')
+   }
+  }
+ }
+ if(id==='road'||id==='concrete'){
+  for(let n=0;n<4;n++){
+   let x=rand()*256,y=rand()*256
+   for(let j=0;j<17;j++){
+    let dx=rand()*9-3,dy=rand()*6
+    C.beginPath();C.moveTo(x,y);C.lineTo(x+=dx,y+=dy)
+    C.strokeStyle='#1f182941';C.lineWidth=.5+rand()*1.7;C.stroke()
+   }
+  }
+  for(let n=0;n<280;n++)rect(rand()*256,rand()*256,rand()*6,rand()*2,n%2?'#352e4145':'#f7e6c62b')
+ }
+}
+if(id!=='white'&&id!=='tree'){
+ let tx=i%8*256,ty=Math.floor(i/8)*256,a=C.getImageData(tx,ty,256,256);for(let k=0;k<a.data.length;k+=4){let r=(rand()-.5)*(id==='sky'?5:id==='road'?38:26);for(let j=0;j<3;j++)a.data[k+j]+=r}C.putImageData(a,tx,ty)}
 })}
 // Reuse the two interior-only floor and ceiling slots while on the street.
 function shopGlass(){
@@ -189,6 +218,88 @@ function shelf(x,z,id){
  }}
 }
 const district=typeof WORLD==='object'&&WORLD.district?WORLD.district():{lamp:true}
+// A timber gable over the old shop, a pressed tin cornice on the brick hall.
+// Keep the skyline asymmetric. All this geometry goes into the static batch.
+function lakeRoad(){
+ const trim=[.78,.65,.46],cedar=[.45,.28,.19],tin=[.22,.32,.34],slate=[.12,.17,.22]
+ // Board and batten. The deep eaves catch the last light.
+ for(let i=-22;i<=22;i++){
+  let h=2.21-Math.abs(i)*.094,x=-5+i*.232
+  face(x,4.43+h/2,-.34,.235,h,'wood',mul([.84,.95,.87],.86+.11*Math.sin(i*46)),.4)
+  face(x-.107,4.43+h/2,-.316,.026,h,'white',cedar)
+ }
+ for(let s of [-1,1]){
+  quad([-5,6.86,-.05],[s*5.57,-2.37,0],[0,0,-6],'roof',tin,5,3)
+  quad([-5,6.86,-.04],[s*5.57,-2.37,0],[0,-.17,0],'white',trim)
+  quad([-5,6.69,-.05],[s*5.57,-2.37,0],[0,-.089,0],'white',slate)
+  quad([-5,5.1,-.27],[s*1.53,.87,0],[0,-.096,0],'white',cedar)
+ }
+ box(-5,4.54,-.22,13.57,.145,.42,tin)
+ box(-5,4.445,-.19,13.48,.055,.42,trim)
+ for(let x of [-5.48,-4.52]){
+  box(x,5.43,-.21,.96,1.21,.19,slate)
+  face(x,5.43,-.105,.828,1.08,'flat',E([.95,.73,.47]))
+  for(let j of [-1,1])face(x+j*.412,5.43,-.09,.047,1.11,'white',trim)
+  glow(x,5.39,.04,1.16,'255,173,88')
+ }
+ box(-5,4.84,-.052,2.13,.095,.28,cedar)
+ for(let x of [-11.34,1.33]){
+  box(x,1.47,.15,.24,2.95,.34,cedar,'wood')
+  box(x,.28,.15,.39,.56,.42,tin)
+ }
+ box(-5,2.852,.64,13.53,.158,.26,slate)
+ face(-5,2.887,.778,13.5,.04,'white',trim)
+ for(let x of [-8.65,-1.32])box(x,.683,.106,5.72,.087,.32,cedar)
+ // Recessed glazed doors, kick plates and a pair of worn handles.
+ for(let x of [-5.42,-4.58]){
+  for(let y of [.17,1.96,2.24])box(x,y,.055,.81,y<1?.31:.064,.1,navy)
+  box(x,1.15,.061,.047,2.23,.084,iron)
+  face(x,.116,.108,.737,.17,'white',trim)
+ }
+ box(-5,1.12,.07,.075,2.26,.12,navy)
+ for(let x of [-5.12,-4.88])box(x,1.09,.172,.039,.398,.055,E(honey))
+ floor(-5,.014,.51,1.81,.84,'white',slate)
+ for(let j=0;j<9;j++)floor(-5,.018,.18+j*.08,1.65,.018,'white',iron)
+ // A bus stop seat with one freshly replaced board.
+ for(let x of [-3.12,-1.34]){
+  box(x,.26,1,.07,.52,.47,iron);box(x,.68,.788,.054,.59,.065,iron)
+ }
+ for(let j=0;j<3;j++){
+  box(-2.23,.49,.88+j*.15,2.25,.074,.132,cedar)
+  box(-2.23,.63+j*.143,.827,2.25,.115,.062,j===1?trim:cedar)
+ }
+ // Two courses of corbels, limestone lintels and a patched downpipe.
+ box(7,6.76,-.063,9.31,.27,.56,cedar,'brick')
+ box(7,6.943,0,9.58,.123,.69,tin)
+ box(7,6.36,.12,9.27,.066,.37,trim)
+ for(let j=0;j<28;j++)box(2.68+j*.32,6.56,.247,.147,.272,.163,cedar)
+ for(let x of [4,7,10]){
+  box(x,6.05,.107,1.69,.136,.33,trim)
+  box(x,4.232,.094,1.79,.108,.41,cedar)
+  for(let s of [-1,1])face(x+s*.756,5.13,.12,.063,1.73,'white',cedar)
+ }
+ for(let x of [2.69,11.31]){
+  box(x,3.19,.17,.128,6.38,.163,tin)
+  for(let h of [.47,2.1,4.23,6.15])box(x,h,.18,.166,.077,.21,iron)
+ }
+ box(9.14,7.24,-1.04,.91,1.51,.8,white,'brick')
+ box(9.14,8.02,-1.04,1.13,.147,.97,slate)
+ for(let x of [8.925,9.342])box(x,8.22,-1.04,.239,.323,.245,cedar)
+ box(7,1.44,.216,1.17,1.09,.087,iron)
+ face(7,1.44,.262,1.01,.951,'saloon',E([.92,.66,.4]))
+ for(let x of [6.79,7.21])box(x,1.44,.276,.042,.98,.042,wine)
+ box(7,.117,.203,1.37,.148,.047,tin)
+ // Wet kerb, pavement joints, storm drains and broken parking paint.
+ for(let i=-8;i<=8;i++)floor(i*1.64,.009,.9,.022,1.73,'white',iron)
+ for(let x of [-6.4,2.13,10.05]){
+  floor(x,-.092,2.05,.84,.47,'white',iron)
+  for(let i=-4;i<=4;i++)floor(x+i*.086,-.084,2.05,.027,.422,'white',tin)
+ }
+ for(let i=-4;i<=4;i++)for(let j=0;j<18;j++){
+  let k=Math.sin(i*71+j*39)
+  floor(i*3+.009*k,-.091,2.12+j*.246,.077+.019*k,.212+.031*k,'white',[.6,.55,.47],.85)
+ }
+}
 function street(){
  // The old motel beyond the access lane, the store noticeboard and a fabric awning.
  box(1.96,4.2,-8,.16,8.4,.14,wood)
@@ -216,7 +327,7 @@ function street(){
  lit(-5,1.6,.22,4,[.92,.85,.57]);lit(-9,1,.3,3,[.64,.61,.37]);lit(-2,1,.3,3,[.54,.61,.82]);lit(7,2.7,.42,4.5,[1.55,.47,.12],.74);if(district.lamp)lit(10.8,5.8,3,8,[1.4,.81,.27],1.45);lit(3.4,2.3,.4,3,amber,.57);lit(-10.9,3,1,4,amber,.63);
  for(let x of [-10,-7,-4,-1])lit(x,3.5,.46,2.8,[.25,.36,.8],.85);
  floor(0,-.12,9,65,50,'road',white,.53,19,16);floor(0,0,.85,28,1.84,'concrete',white,.48,14,1);face(0,-.06,1.77,28,.12,'concrete',white,1,15,1);
- for(let i=-4;i<=4;i++)floor(i*3,-.091,4.26,.088,4.5,'white',[.56,.52,.43],.85);
+ lakeRoad()
  for(let z of [10.3,10.5])floor(0,-.106,z,50,.05,'white',[.42,.28,.12]);
  for(let i=0;i<4;i++){let a=i*Math.PI/2;quad([-45*Math.cos(a)-45*Math.sin(a),46,45*Math.sin(a)-45*Math.cos(a)],[90*Math.cos(a),0,-90*Math.sin(a)],[0,-54,0],'sky',[-2,-2,-2])}
  // Distant Pell Lake water band, dark pine-ridge shoreline, three cabin lights and radio tower at z = -38
@@ -229,8 +340,13 @@ function street(){
  }
  for(let [lx,ly] of [[-38.5,4.1],[6.4,3.8],[39.5,4.3]])face(lx,ly,-37.6,.42,.32,'white',E([1,.76,.42]));
  face(-15,13.5,-37.8,.18,11,'white',[.06,.07,.11]);
+ // Fir-covered slopes above the lake, with a saddle behind the motel.
+ for(let j=0;j<2;j++)for(let i=0;i<110;i++){
+  let x=i*.81-44,y=13.6+2.9*Math.sin(x*.16+j)+1.16*Math.cos(x*.44)+.61*Math.sin(x*.73)-j*2
+  face(x,y/2,-36+j*4,.831,y,'white',j?[.145,.171,.238]:[.28,.31,.39])
+ }
  for(let i=0;i<88;i++){let x=rand()*58-29,z=i<46?-14-rand()*5:i<64?20+rand()*5:rand()*34-14;if(i>=64)x=(i%2?1:-1)*(15+rand()*8);let h=5+rand()*9;face(x,h/2-.4,z,h*.61,h,'tree');side(x,h/2-.4,z,h*.61,h,'tree')}
- for(let x of [-14,2,16]){box(x,4,-3,.22,8,.22,iron,'wood');box(x,7.7,-3,2.5,.14,.18,iron);for(let h of [7.6,7.9,7.1])for(let i=0;i<12;i++){let y=j=>h-.8*Math.sin(Math.PI*j/12);quad([x+i*16/12,y(i),-3],[16/12,y(i+1)-y(i),0],[0,-.032,0],'white',[.04,.04,.05])}}
+ for(let x of [-14,2,16]){box(x,4,-3,.22,8,.22,iron,'wood');box(x,7.7,-3,2.5,.14,.18,iron);for(let h of [7.6,7.9,7.1])for(let i=0;i<12;i++){let y=j=>h-.8*Math.sin(Math.PI*j/12);quad([x+i*16/12,y(i),-3],[16/12,y(i+1)-y(i),0],[0,-.048,0],'white',[.04,.04,.05])}}
  box(11.7,2.96,3,.15,6,.15,iron);box(11.22,6,3,1.12,.1,.14,iron);box(10.8,5.88,3,.6,.16,.41,district.lamp?E(warm):iron);
  // Open storefront and brick bar
  for(let x of [-11.5,1.5])side(x,1.7,-6,12,3.4,'brick',white,.7,5,2);
@@ -268,6 +384,14 @@ function street(){
  for(let angle of [null,a,b])mesh.push(v,.215+(angle===null?0:r*Math.cos(angle)),z+(angle===null?0:r*Math.sin(angle)),...(r<.2?[.22,.22,.24]:[.029,.025,.034]),0,0,0,0,0,...textures.white)}
  }}
  box(-9,.53,4.1,1.96,.58,3.85,[.82,.37,.22]);box(-9,1.04,4.33,1.78,.58,2.12,[.14,.17,.25]);box(-9,1.07,4.31,1.81,.56,.08,iron);box(-9,1.37,4.33,1.84,.09,2.24,[.32,.31,.35]);box(-9,.28,6.04,1.99,.14,.13,iron);
+ face(-9,.462,6.047,1.96,.047,'white',iron)
+ for(let x of [-9.85,-8.15])box(x,1.067,5.39,.082,.58,.082,[.57,.26,.17])
+ for(let y of [.998,1.083,1.168])face(-9,y,5.402,1.64,.01,'white',[.37,.28,.23])
+ quad([-9.68,.881,5.427],[.69,.14,0],[.012,-.033,0],'white',iron)
+ side(-8.005,.49,4.08,3.86,.056,'white',iron)
+ for(let z of [3.91,4.91])side(-8.009,.721,z,.167,.042,'white',iron)
+ box(-8.042,.92,3.51,.236,.14,.19,iron)
+
  for(let x of [-9.82,-8.18]){for(let z of [2.95,5.45])box(x,.17,z,.4,.57,.61,[.036,.03,.044]);box(x,.62,6.05,.34,.19,.08,[.54,.059,.039])}face(-9,.59,6.06,.5,.22,'white',[.62,.56,.41]);
  for(let x of racks)shelf(x,-4,4+racks.indexOf(x))
  face(-5,1.6,-6,13,3.3,'white',E([1,.74,.41]))
@@ -529,13 +653,30 @@ function animate(t){
  dynHalos.length=0;
  let isCalm=typeof document==='object'&&document.documentElement&&document.documentElement.classList&&document.documentElement.classList.contains('calm');
  if(!scene){
+  // The two chimney pots share a plume. Project through the same camera
+  // as the roofs, including the slight change of view while idling.
+  for(let i=0;i<9;i++){
+   let a=(t*.093+i/9)%1
+   dynHalos.push([9.14-a*(1.54+.36*Math.sin(t*.48+i)),8.39+a*2.75,-1.04,
+    .21+a*.68,'202,194,184',.21*(1-a),1.15,1.36])
+  }
+  // Short broken strips of reflected light. No reflection render pass.
+  if(/drizzle|rain|storm/.test(curWx)){
+   for(let [x,c] of [[-5,[.51,.28,.21]],[4.43,[.56,.31,.15]],[9.57,[.61,.38,.18]],[10.83,[.25,.41,.37]]]){
+    for(let j=0;j<17;j++){
+     let z=1.98+j*.324,phase=t*1.43+j*98+x
+     floor(x*(1-z/17.3)+Math.sin(phase*.73)*.22,-.097,z,
+      .43+.31*Math.sin(phase),.074+.043*Math.cos(phase*.47),'white',E(mul(c,(.8-j*.029)*(.48+.39*M.glow))))
+    }
+   }
+  }
   // Distant radio tower beacon pulsing gently on a 4-second cycle
   let beacon=.25+.75*Math.pow(.5+.5*Math.sin(t*Math.PI/2),2);
   face(-15,19.1,-37.7,.38,.38,'white',E([beacon,.09*beacon,.07*beacon]));
   dynHalos.push([-15,19.1,-37.7,.65,'255,48,38',.16*beacon*M.glow]);
   // Video Store OPEN sign: occasional subtle 0.12s brightness dip every ~17s (skip in calm)
-  let openBri=!isCalm&&t>1&&(t%17)<.12?.42:1;
-  face(-5,2.55,.03,1.16,.33,'s7',E([openBri,openBri,openBri]));
+  let openBri=!isCalm&&t>1&&(t%17)<.12?.74:1;
+  face(-5,2.55,.13,1.49,.39,'s7',E([openBri,openBri,openBri]));
   // Upstairs bar apartment window (x = 10): off during small hours (1am-5am), warmly lit otherwise
   let hr=new Date().getHours(),smallHours=hr>=1&&hr<5;
   face(10,5.15,.155,1.25,1.54,'flat',smallHours?[.27,.19,.26]:E([.98,.65,.36]));
@@ -554,9 +695,35 @@ function animate(t){
   if(phase*6<31){
    let x=dir===1?phase*6-15:16-phase*6;
    let body=[mint,[.24,.34,.48],[.46,.22,.24]][((passIdx%3)+3)%3];
-   box(x,.53,7.3,4,.7,1.66,body);box(x-.23*dir,1.11,7.3,2.18,.65,1.51,navy)
-   box(x-.23*dir,1.44,7.3,2.26,.09,1.6,body);box(x-.3*dir,1.1,8.08,.09,.68,.07,body)
-   for(let i of [-1,1]){ball(x+i*1.28,.25,8.14,.377,.38,.11,iron);ball(x+i*1.28,.25,8.24,.19,.19,.049,warm);box(x+i*1.85,.63,8.15,.23,.18,.05,E(i===dir?warm:red))}
+   // Low beltline, sloped pillars and steel wheels on a passing estate car.
+   let panel=(u,y,w,h,c,z=8.153)=>face(x+dir*u,y,z,w,h,'white',c)
+   floor(x,-.09,7.33,4.28,1.92,'white',[.055,.05,.075])
+   box(x,.475,7.3,4.08,.565,1.66,body)
+   box(x-.23*dir,1.372,7.32,2.18,.087,1.49,body)
+   let glass=[.075,.105,.154]
+   let pane=[[-1.75,.75,8.13],[-1.32,1.35,8.05],[.842,1.35,8.05],[1.42,.75,8.13]]
+   for(let i of [0,1,2,2,3,0]){
+    let [u,v,z]=pane[i]
+    mesh.push(x+dir*u,v,z,...glass,0,0,0,0,0,...textures.white)
+   }
+   for(let [a,b] of [[-1.75,-1.32],[-1.32,-.9],[-.159,-.159],[1.42,.842]]){
+    quad([x+a*dir,.75,8.143],[.068*dir,0,0],[(b-a)*dir,.6,-.08],'white',body)
+   }
+   for(let [a,b] of [[-1.75,-1.32],[1.42,.842]])
+    quad([x+a*dir,.753,8.117],[0,0,-1.62],[(b-a)*dir,.6,-.064],'white',glass)
+   panel(0,.742,4.02,.038,mul(body,1.34))
+   panel(0,.413,4.19,.082,iron)
+   panel(-.158,.492,.022,.484,mul(body,.46))
+   for(let u of [-.91,.076])panel(u,.628,.157,.038,iron)
+   panel(1.067,.86,.178,.1,body,8.179)
+   for(let i of [-1,1]){
+    let wx=x+i*1.28
+    ball(wx,.25,8.14,.377,.38,.11,iron)
+    ball(wx,.25,8.24,.208,.208,.049,[.49,.49,.44])
+    ball(wx,.25,8.292,.079,.079,.018,[.16,.176,.2],5)
+    panel(i*1.894,.602,.262,.147,E(i===1?warm:red))
+    panel(i*1.946,.514,.147,.041,E(amber))
+   }
    let wetBoost=/drizzle|rain|storm/.test(curWx)?1.35:1;
    dynHalos.push([x+dir*3,.08,7.6,2.2,'255,222,156',(curMode==='night'?.34:.2)*wetBoost,1.85,.36]);
    dynHalos.push([x+dir*1.9,.63,8.15,.72,'255,228,164',curMode==='night'?.3:.16,1,.7]);
@@ -662,7 +829,7 @@ function render(buf,count){
  for(let i=0;i<5;i++)gl.vertexAttribPointer(attr[i],SIZES[i],gl.FLOAT,false,60,OFFSETS[i])
  gl.drawArrays(gl.TRIANGLES,0,count)
 }
-let X=0,Z=scene?4:17.3,A=0,P=scene?-.092:.054,Y=scene?2.05:2.15,lastT=null
+let drift=0,X=0,Z=scene?4:17.3,A=0,P=scene?-.092:.054,Y=scene?2.05:2.15,lastT=null
 // ---- the light: time of day and weather (outside), or the room's own lamps with a hint of the hour (inside) ----
 const hex=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255),mixc=(a,b,k)=>a.map((v,i)=>v+(b[i]-v)*k)
 const LIGHT={
@@ -672,7 +839,15 @@ const LIGHT={
  night:{sky:['#03050b','#0c1426','#2c3a58'],tint:[.17,.2,.34],fog:[.05,.07,.12],lamp:1.15,glow:1.45}}
 const GREY={clear:0,cloudy:.2,overcast:.55,fog:.7,drizzle:.55,rain:.65,storm:.8,snow:.5}
 let M=scene?{tint:[1,1,1],fog:[.05,.06,.09],fogp:[18,59,.57],lamp:1,glow:1}:{tint:[1,1,1],fog:[.88,.54,.52],fogp:[18,59,.57],lamp:1,glow:1},moodKey='',curMode='sunset',curWx='clear'
-function skyTile(stops){tile('sky',0,256,256,256,()=>{let grad=C.createLinearGradient(0,0,0,256);grad.addColorStop(0,stops[0]);grad.addColorStop(.67,stops[1]);grad.addColorStop(1,stops[2]);rect(0,0,256,256,grad);let a=C.getImageData(0,256,256,256);for(let k=0;k<a.data.length;k+=4){let r=(rand()-.5)*5;for(let j=0;j<3;j++)a.data[k+j]+=r}C.putImageData(a,0,256)})}
+function skyTile(stops){tile('sky',0,256,256,256,()=>{let grad=C.createLinearGradient(0,0,0,256);grad.addColorStop(0,stops[0]);grad.addColorStop(.67,stops[1]);grad.addColorStop(1,stops[2]);rect(0,0,256,256,grad)
+ // The front of the sky box shows rows 85–175. Keep the cloud banks
+ // below the zenith and let the evening light pick out their underside.
+ for(let i=0;i<32;i++){
+  let x=(i*73)%266-20,y=83+(i*37)%60,w=7+(i*11)%45
+  rect(x,y,w,1+i%3,curMode==='night'?'#1112224f':'#4d455e24')
+  rect(x+4,y+1+i%3,w*.72,1,curMode==='night'?'#baaaca0a':'#ffe8c935')
+ }
+ let a=C.getImageData(0,256,256,256);for(let k=0;k<a.data.length;k+=4){let r=(rand()-.5)*5;for(let j=0;j<3;j++)a.data[k+j]+=r}C.putImageData(a,0,256)})}
 function mood(mode,wx){
  curMode=mode||'sunset';curWx=wx||'clear';
  let key=curMode+'|'+curWx;if(key===moodKey)return;moodKey=key
@@ -698,23 +873,48 @@ const cuts=[
  [[-2.5,1.42,-.65,-3.9,1.17,-3],[-1.22,1.52,-1.72,-.52,1.16,-4.11],[2,1.65,-1.15,3.4,2.91,-4.5],[3.57,1.69,-.55,4.5,1.54,-2],[2.2,1.77,.23,3.6,1.34,-2.3],[2.58,1.66,-1.14,3.06,1.75,-3.37],[-.5,1.85,1.2,-1.2,.96,-.24],null,[2.71,.83,-.12,2.2,.51,-1.54],[1.93,1.69,-.9,1.7,1.39,-1.96]],
  [[-1.95,2.32,-.95,-2.3,1.28,-1.9],[.78,1.23,-1.8,2,1.67,-5.3],[3.61,1.71,-.93,4.99,2.72,-4],[-3.86,1.83,-.64,-4.7,1.34,-1.9],[2.11,1.33,.84,2.72,.9,-.21],[1.76,1.38,.9,3.26,1.16,-1.34],null]
 ]
-const frame=function(t,choice,pins,light,zoom){
+const frame=function(t,choice,pins,light,zoom,rest,aim){
+ let stretch=1
  let dt=lastT===null?.065:Math.min(.1,Math.max(.008,t-lastT));lastT=t
  let shot=zoom&&cuts[scene][choice]
  if(shot&&scene===1&&choice<2){
-  // Cut to the rack, then settle square to the first two rows.
-  let ease=(1-zoom)*(1-zoom)
-  X=choice?-.52:-3.85;Y=1.423+.06*ease
-  Z=(choice?-4.42:-3.05)+2.02+.42*ease
-  A=0;P=0
+  // Start from the room. The shelf plane fills the frame as the
+  // camera comes level with the top row. Use actual TV row pitches.
+  let f=zoom*zoom*(3-2*zoom),rack=choice?-.52:-3.85
+  let depth=aim ? .58*.243/aim.px:1.686
+  let dx=aim?(.5-aim.left)*.243/aim.px-5.5*.243:0
+  let targetY=aim?1.498+(aim.top-.5)*.389/aim.py:1.423
+  let targetZ=(choice?-4.42:-3.05)+.334+depth
+  X=(rack+dx)*f
+  Y=2.05+(targetY-2.05)*f
+  Z=4+(targetZ-4)*f
+  A=0;P=-.092*(1-f)
+  if(aim){
+   stretch+=f*(aim.py*depth/(.389*1.03111)-1)
+   // Project the two rows onto the existing low-resolution air canvas.
+   // The lens reaches the catalogue's own spacing at the last frame.
+   let ratio=depth/(Z-(choice?-4.42:-3.05)-.334)
+   aim.sx=ratio;aim.sy=ratio*stretch*.389*1.03111/(aim.py*depth)
+   aim.u=.5+.58*(rack-5.5*.243-X)*ratio/depth
+   aim.v=.5-1.03111*stretch*(1.498-Y)*ratio/depth+P*1.03111
+  }
  }else if(shot){
   X=shot[0];Y=shot[1];Z=shot[2]
   let dx=shot[3]-X,dz=Z-shot[5]
   A=Math.atan2(dx,dz);P=Math.atan2(shot[4]-Y,Math.hypot(dx,dz))
  }else{X=0;Y=scene?2.05:2.15;Z=scene?4:17.3;A=0;P=scene?-.092:.054}
+ if(!scene){
+  drift+=((rest&&!shot?1:0)-drift)*(1-Math.exp(-dt*(rest?.27:5)))
+  if(!shot){
+   X+=drift*.62*Math.sin(t*.041)
+   Z-=drift*(.42+.27*Math.cos(t*.065))
+   P+=drift*(.021+.006*Math.sin(t*.056))
+  }
+ }
  let sa=Math.sin(A),ca=Math.cos(A),sp=Math.sin(P),cp=Math.cos(P)
  gl.clearColor(M.fog[0],M.fog[1],M.fog[2],1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
  gl.uniform3fv(U.tint,M.tint);gl.uniform3fv(U.fogc,M.fog);gl.uniform3fv(U.fogp,M.fogp);gl.uniform2f(U.lamp,M.lamp,DITHER)
+ gl.uniform1f(U.stretch,stretch)
  gl.uniform3f(eye,X,Y,Z);gl.uniform4f(rot,ca,sa,cp,sp)
  render(groups[0][0],groups[0][1])
  animate(t)

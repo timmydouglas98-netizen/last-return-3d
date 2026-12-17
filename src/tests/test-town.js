@@ -73,6 +73,15 @@ for(let scene=0;scene<3;scene++){
   assert.deepEqual(clearCol,[.05,.06,.09,1])
  }
  if(scene===0){
+  // During rain the traffic, reflected light and smoke share the two
+  // existing batches. Neither the weather nor the camera uploads a new atlas.
+  let positions=[],before=draws.length
+  gl.uniform3f=(_,x,y,z)=>positions.push([x,y,z])
+  for(let t of [10,11,12])frame(t,0,pins,noop,0,true)
+  assert.equal(draws.length-before,6)
+  assert.equal(fullUploads,1)
+  assert(positions[2][2]<positions[0][2]&&positions[2][2]>16.5)
+  gl.uniform3f=noop
   // Verify skybox vertices fall inside z_ndc <= 1.0 and cover y = -8..46,
   // and verify distant Pell Lake horizon/ridge geometry at z ~ -38
   const m=staticMeshes[0]
@@ -122,7 +131,18 @@ for(let scene=0;scene<3;scene++){
    eyes=[]
    for(let zoom of [.1,.5,1])frame(2,rack,pins,noop,zoom)
    assert(eyes[0][2]>eyes[1][2]&&eyes[1][2]>eyes[2][2])
-   assert(eyes.every(e=>e[0]===(rack?-.52:-3.85)))
+   assert(eyes[0][0]>eyes[1][0]&&eyes[1][0]>eyes[2][0])
+   assert.equal(eyes[2][0],rack?-.52:-3.85)
+   let aim={left:.092,top:.44,px:.073,py:.264},stretch
+   gl.uniform1f=(_,v)=>stretch=v
+   frame(2,rack,pins,noop,1,false,aim)
+   let [x,y,z]=eyes[3],d=z-(rack?-4.42:-3.05)-.334
+   for(let j of [0,1,11])for(let r of [0,1]){
+    let u=.5+.58*((rack?-.52:-3.85)+(j-5.5)*.243-x)/d
+    let v=.5-1.03111*stretch*(1.498-r*.389-y)/d
+    assert(Math.abs(u-aim.left-aim.px*j)<.0001&&Math.abs(v-aim.top-aim.py*r)<.0001)
+   }
+   gl.uniform1f=noop
   }
   gl.uniform3f=noop
   frame.stock(Array.from({length:24},(_,i)=>({name:'Tape '+i,url:''})),noop)

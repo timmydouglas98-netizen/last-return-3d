@@ -66,17 +66,27 @@ function roomView(root,scene,place,spots,start,choose,back,tick,opts){
  get('.lr-place small').textContent=opts.area||(hasWorld?WORLD.town:'');
  get('.lr-place b').textContent=label(place);
 
- function clearZoom(){startZoom=0;holdZoom=false;clearTimeout(holdTimer);holdTimer=null;root.classList.remove('lr-close')}
+ var aim=null,returnTime=0;
+ function pullBack(){
+  if(!live||scene!==1||current>1||still||opts.calm&&opts.calm())return;
+  aim=opts.rackAim?opts.rackAim(current):null;
+  returnTime=performance.now();
+  root.classList.add('lr-close');poke();
+ }
+ function clearZoom(){returnTime=0;aim=null;startZoom=0;holdZoom=false;clearTimeout(holdTimer);holdTimer=null;root.classList.remove('lr-close')}
  function openSpot(i){
   if(busy)return;
-  if(scene===1&&i<2&&window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches){choose(i);return}
+  if(scene===1&&i<2&&still){choose(i);return}
   if(!live||opts.calm&&opts.calm()||spots[i].exit&&i!==2){choose(i);return}
+  var rack=scene===1&&i<2;
+  returnTime=0;
+  aim=rack&&opts.rackAim?opts.rackAim(i,true):null;
   busy=true;holdZoom=false;clearTimeout(holdTimer);holdTimer=null;startZoom=performance.now();root.classList.add('lr-close');poke();
   setTimeout(function(){
    busy=false;startZoom=0;holdZoom=true;
    holdTimer=setTimeout(function(){clearZoom();poke()},900);
    choose(i);
-  },265)
+  },rack?420:265)
  }
  function fitRoom(){
   var vv=window.visualViewport;
@@ -89,7 +99,8 @@ function roomView(root,scene,place,spots,start,choose,back,tick,opts){
   if(window.visualViewport&&window.visualViewport.addEventListener)window.visualViewport.addEventListener('resize',fitRoom);
   [100,400,1000,2500,5000].forEach(function(ms){setTimeout(fitRoom,ms)});
  }
- function wake(){root.classList.remove('lr-rest');clearTimeout(timer);timer=setTimeout(function(){root.classList.add('lr-rest')},20000)}
+ function rest(){clearTimeout(timer);root.classList.add('lr-rest');poke()}
+ function wake(){root.classList.remove('lr-rest');clearTimeout(timer);timer=setTimeout(rest,20000)}
  function paint(){
   buttons.forEach(function(b,i){b.classList.toggle('on',i===current);b.setAttribute('aria-pressed',String(i===current))});
   var a=spots[current];
@@ -99,11 +110,12 @@ function roomView(root,scene,place,spots,start,choose,back,tick,opts){
   get('.lr-place b').textContent=label(place);
   wake();poke();
  }
- function focus(i){if(busy)return;if(i===current){wake();poke();return}current=i;msgUntil=0;paint();tick(i)}
+ function focus(i){if(busy)return;if(returnTime)clearZoom();if(i===current){wake();poke();return}current=i;msgUntil=0;paint();tick(i)}
  function key(k){
   if(!active)return false;if(busy)return true;
   var resting=root.classList.contains('lr-rest');
   wake();
+  if(!scene&&k===40){if(!resting)rest();return true}
   if(k===13||k===415||k===10252){if(resting)return true;openSpot(current);return true}
   if(k===10009||k===27||k===8){if(resting)return true;back();return true}
   if(k<37||k>40)return false;
@@ -200,7 +212,7 @@ function roomView(root,scene,place,spots,start,choose,back,tick,opts){
   if(fog){
    for(i=0;i<4;i++){var fx=(t*(6+i*2)+i*230)%1100-150;light(fx,240+i*22,300,40,night?'120,130,150':'210,214,218',night?.12:.18)}
   }
-  if(wx!=='storm'){nextFlash=0;flashUntil=0;thunderAt=0}
+  if(wx!=='storm'||root.classList.contains('lr-rest')){nextFlash=0;flashUntil=0;thunderAt=0}
   if(!wet&&!snow)return;
   var count=wx==='drizzle'?160:wx==='storm'?470:snow?300:320;
   if(snow){
@@ -248,7 +260,7 @@ function roomView(root,scene,place,spots,start,choose,back,tick,opts){
     }
    }
   }
-  if(wx==='storm'){
+  if(wx==='storm'&&!root.classList.contains('lr-rest')){
    if(!nextFlash||nextFlash>t+22)nextFlash=t+7+Math.random()*12;
    if(t>=nextFlash){
     flashUntil=t+.08+Math.random()*.07;
@@ -271,6 +283,7 @@ function roomView(root,scene,place,spots,start,choose,back,tick,opts){
   var wheels=[-88,84];for(var wi=0;wi<2;wi++){g.fillStyle='#07070b';g.beginPath();g.arc(x+wheels[wi],426,21,0,7);g.fill()}
   g.fillStyle='#e64a31';g.fillRect(x-137,403,14,8);light(x-132,408,34,16,'255,45,20',.54);g.fillStyle='#ffe9b0';g.fillRect(x+119,407,12,8);light(x+129,411,29,17,'255,213,135',.6)
  }
+ var still=!!(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches);
  var calmT=0;
  function stopDraw(){clearTimeout(calmT);calmT=0;if(rafId){if(typeof cancelAnimationFrame==='function')cancelAnimationFrame(rafId);rafId=0}}
  // calm holds a still frame, but covers and painted signs arrive late: look again once a second so they land
@@ -280,7 +293,8 @@ function roomView(root,scene,place,spots,start,choose,back,tick,opts){
   rafId=0;
   if(!active||root.hidden||document.hidden)return;
   if(!root.offsetWidth){rafId=requestAnimationFrame(draw)||0;return}
-  var minStep=startZoom?32:65;
+  var ambient=!scene&&root.classList.contains('lr-rest');
+  var minStep=(startZoom||returnTime)?32:(ambient?83:65);
   if(!dirty&&ms-last<minStep){rafId=requestAnimationFrame(draw)||0;return}
   last=ms;dirty=false;
   var calm=!!(opts.calm&&opts.calm()),t=ms/1000;
@@ -289,8 +303,27 @@ function roomView(root,scene,place,spots,start,choose,back,tick,opts){
   g.clearRect(0,0,800,450);
   if(calm&&!live){calmAgain();return}
   if(live){
-   var z=holdZoom?1:(startZoom?Math.min(1,Math.max(0,ms-startZoom)/210):0);
-   live(calm?2:t,current,spots,light,scene===1&&current<2?z:(z>0?1:0));
+   var shelf=scene===1&&current<2;
+   var z=holdZoom?1:(startZoom?Math.min(1,Math.max(0,ms-startZoom)/(shelf?385:210)):0);
+   if(returnTime){
+    z=1-Math.min(1,Math.max(0,ms-returnTime-85)/325);
+    if(!z)clearZoom();
+   }
+   live(calm?2:t,current,spots,light,scene===1&&current<2?z:(z>0?1:0),ambient&&!calm&&!still,aim);
+   if(shelf&&aim&&aim.covers&&aim.sx&&z>.68){
+    g.globalAlpha=Math.min(1,(z-.68)/.28);
+    g.fillStyle='#10121b';
+    for(var ci=0;ci<aim.covers.length;ci++){
+     var cover=aim.covers[ci];
+     var cx=aim.u+(cover.x-aim.left)*aim.sx,cy=aim.v+(cover.y-aim.top)*aim.sy;
+     var w=aim.w*aim.sx,h=aim.h*aim.sy;
+     // The boxes in the model are taller than the printed sleeves.
+     var caseH=Math.max(h,aim.py*aim.sy*.84);
+     g.fillRect((cx-w/2)*800-1,(cy-caseH/2)*450,w*800+2,caseH*450);
+     g.drawImage(cover.img,(cx-w/2)*800,(cy-h/2)*450,w*800,h*450);
+    }
+    g.globalAlpha=1;
+   }
    if(calm){calmAgain();return}
   }
   if(!scene){
@@ -318,7 +351,7 @@ function roomView(root,scene,place,spots,start,choose,back,tick,opts){
  if(document.addEventListener)document.addEventListener('visibilitychange',function(){if(document.hidden)stopDraw();else poke()});
  poke();
 
- return {stock:function(urls){if(live&&live.stock)live.stock(urls,poke)},key:key,paint:paint,select:focus,refresh:readWorld,
+ return {pullBack:pullBack,stock:function(urls){if(live&&live.stock)live.stock(urls,poke)},key:key,paint:paint,select:focus,refresh:readWorld,
   message:function(t,ms,sub){root.classList.add('lr-detail');get('.lr-label').textContent=t;get('.lr-sub').textContent=sub||'';msgUntil=Date.now()+(ms||3000);wake();setTimeout(function(){if(Date.now()>=msgUntil)paint()},(ms||3000)+50)},
   active:function(v){active=v;if(v){clearZoom();paint();poke()}else stopDraw()}}
 }

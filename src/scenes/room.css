@@ -53,7 +53,10 @@
 .lr-door.on:before { top: 150px; }
 .lr-door.on span { display: none; }
 
-/* quiet: after a while the HUD steps back, but the clock stays */
+/* Leave just the street after dark or during an afternoon at home. */
+#strip .lr-clock { transition: opacity .28s; }
+#strip.lr-rest .lr-clock { opacity: 0; transition-duration: 1.4s; }
+#strip.lr-rest .lr-pin, #strip.lr-rest .lr-controls button { pointer-events: none; }
 .lr-place { transition: opacity .3s ease-out, transform .3s ease-out; }
 .lr-box { transition: opacity .3s ease-out .18s, transform .3s ease-out .18s; }
 .lr-arrive .lr-place { opacity: 0; transform: translateY(-6px); transition: none; }

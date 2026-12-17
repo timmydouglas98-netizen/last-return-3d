@@ -2,7 +2,7 @@
 // never swap the active document back to an old room.
 const fs=require('fs'),vm=require('vm'),assert=require('assert')
 const source=fs.readFileSync(__dirname+'/../loader/shell.html','utf8').split('<script>')[1].split('</script>')[0]
-let pack={version:'0.7.0',id:'test',venues:{}}
+let pack={version:'0.8.0',id:'test',venues:{}}
 for(const name of ['video','street','karaoke'])pack.venues[name]={html:name,version:'6',hash:'0123456789'}
 let frames=[],panel={hidden:true},timers=new Map(),num=0
 const env={window:{addEventListener(){}},location:{hash:''},

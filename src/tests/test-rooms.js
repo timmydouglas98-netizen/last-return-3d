@@ -61,6 +61,10 @@ for(const [scene,n] of [[0,3],[1,10],[2,7]]){
   assert.equal(new Set(selected).size,n)
   view.key(13);assert.equal(selected[n],0)
  }
+ if(!scene){
+  view.key(40);assert(root.classList.contains('lr-rest'))
+  view.key(40);assert(!root.classList.contains('lr-rest'))
+ }
  // Samsung Back (10009), Escape (27), and Backspace (8)
  view.key(10009);assert.equal(backs,1)
  view.key(8);assert.equal(backs,2)
