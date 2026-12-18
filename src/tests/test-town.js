@@ -121,6 +121,15 @@ for(let scene=0;scene<3;scene++){
    assert(!stats.overflow&&stats.vertices<80000)
    worst=Math.max(worst,stats.vertices)
   }
+  // The scheduled service can overlap any selected foreground, even on a low tier.
+  for(let view=0;view<17;view++)for(let tier of [0,2])for(let second of [18,27,31]){
+   env.Date=class extends Date{constructor(){super(2026,11,18,19,15,second)}}
+   const stats={tier},n=draws.length
+   frame(50+second,0,pins,noop,0,true,null,view,stats)
+   assert.equal(draws.length,n+2)
+   assert(!stats.overflow&&stats.vertices<80000,'scheduled bus in view '+view)
+   worst=Math.max(worst,stats.vertices)
+  }
   const sounds=[]
   env.SCORE={cue:id=>sounds.push(id)}
   for(let second=0;second<48;second++){

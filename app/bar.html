@@ -5589,7 +5589,7 @@ if (typeof module !== "undefined" && module.exports) {
 }
 
 // ===== the bar =====
-  var APP_VERSION = "0.16.0", APP_DATE = "18 Dec 2026";
+  var APP_VERSION = "0.16.1", APP_DATE = "19 Dec 2026";
   // Optional unlisted YouTube click-track video ID (clicks every 0.8s from 2.000s) for YouTube Sound Check
   var CHECK_YT_ID = "";
   function $(id) { return document.getElementById(id); }
@@ -6079,6 +6079,13 @@ function shopGlass(){
  })
 }
 function townSigns(){
+ // The last sixteen rows sit below the covers. Keep these cards legible at 360p.
+ ;['PHONE','LOCAL  25¢','ROUTE  06','LAKE ROAD','ROOM  6','WASH  75¢','DELIVERIES','MAPLE ST','SIDE A','SONG LIST','LAST CALL','UNLEADED','$ 0.89','ON AIR','REWIND','P.L. SANITATION'].forEach((word,i)=>{
+  tile('card'+i,i*128,1008,128,16,()=>{
+   rect(0,0,128,16,['#286261','#663532','#c98848','#224953'][i%4])
+   C.font='bold 13px monospace';C.textAlign='center';C.fillStyle='#fff1bf';C.fillText(word,64,12,112)
+  })
+ })
  // KPLK station card in the gap directly under the street portraits.
  tile('ident',1984,384,64,64,()=>{
   rect(0,0,64,64,'#1c273a')
@@ -6446,7 +6453,7 @@ function roadView(){
  for(let i=0;i<4;i++)face(7+i*2,2.2,-10.46,1.89,2,'saloon',E(warm))
  tower(9,1,-21)
  for(let j=0;j<5;j++){
-  let x=5.95+centre(j*4),z=3-j*6
+  let x=7.84+centre(j*4),z=3-j*6
   box(x,3.6+j*.32,z,.17,7.2,.16,wood)
   box(x,6.98+j*.32,z,1.94,.11,.12,iron)
   for(let s of [-.77,.77])quad([x+s,7+j*.32,z],[centre(j*4+4)-centre(j*4),.32,-6],[0,-.034,0],'white',iron)
@@ -6500,7 +6507,27 @@ function lakeside(){
  for(let i=0;i<55;i++)floor(rand()*28-14,.011,rand()*17-15,.33+rand()*1.63,.034,'white',[.36,.44,.54])
 }
 // Maple Lane, seen from the wash house, service lane and corner.
+function porch(x,z,j){
+ let trim=j%2?warm:tin
+ box(x,2.64,z+.62,2.18,.16,1.49,trim)
+ if(winter)box(x,2.751,z+.62,2.23,.084,1.54,frost)
+ for(let s of [-1,1]){
+  box(x+s*.89,1.38,z+1.19,.099,2.54,.097,trim)
+  for(let y of [1.49,2.018])face(x+s*1.32,y,z+.066,1.046,.048,'white',wood)
+  for(let u of [-1,1])face(x+s*1.32+u*.569,1.87,z+.065,.124,1.59,'wood',j%2?wine:navy)
+ }
+ for(let i=0;i<3;i++)box(x,.041+i*.115,z+1.529-i*.274,1.72,.135,.281,wood)
+ box(x,2.39,z+.81,.13,.242,.132,E(honey))
+ glow(x,2.32,z+1,1.67,'255,153,57')
+ box(x+(j%2?-1.51:1.43),5.14,z-1.14,.46,1.89,.51,wine,'brick')
+ if(j%2){
+  face(x,4.39,z+.055,.64,.609,'flat',E(peach))
+  face(x,4.39,z+.068,.053,.621,'white',wood)
+ }
+ if(festive&&j%3!==2)for(let k=0;k<19;k++)face(x-1.02+.112*k,2.579-.088*Math.sin(k*.52)**2,z+1.391,.056,.087,'white',E([mint,honey,peach][k%3]))
+}
 function maple(){
+
  horizon()
  for(let s of [-1,1])side(s*44,19,0,90,54,'sky',[-2,-2,-2])
  lit(-4,2.2,-1,6,[.45,.9,.79]);lit(5,3,-1,6,[1.64,.72,.35]);lit(16,4,0,8,[1.32,.74,.31])
@@ -6508,7 +6535,8 @@ function maple(){
  for(let j=0;j<25;j++)grove(-15+j*1.67,0,-19-j%4,6+rand()*6,1)
  for(let j=0;j<6;j++){
   let x=11+j*4.86,z=-7-j%2*3
-  box(x,1.97,z,4.3,4,4,j%2?tin:wood,'wood')
+  box(x,1.97,z,4.3,4,4,[peach,tin,mint,warm,wine,tin][j],'wood')
+  porch(x,z+2,j)
   for(let s of [-1,1]){
    quad([x,5.61,z+2.4],[s*2.5,-1.74,0],[0,0,-4.8],'roof',winter?frost:iron)
    quad([x,5.61,z+2.4],[s*2.5,-1.74,0],[0,-.17,0],'white',warm)
@@ -6522,17 +6550,20 @@ function maple(){
   if(winter)floor(x+2.35,-.06,z+4,3.1,3.1,'white',frost)
   grove(x+2.32,0,z+2.6,5+j%3,1)
  }
- for(let x of [16,25]){
+ for(let x of [17.11,25]){
   box(x,3.14,0,.155,6.48,.155,iron)
   box(x-.51,6.34,0,1.16,.13,.34,iron)
   box(x-.91,6.228,0,.44,.09,.29,E(warm));glow(x-.91,6.16,0,2.45)
  }
  for(let j=0;j<48;j++)if(j%11>1)box(10+j*.44,.46,-2.12,.36,1.06,.08,j%3?tin:wood)
- for(let y of [.35,.76])box(20.42,y,-2,21,.1,.09,iron)
+ for(let y of [.35,.76])for(let j=0;j<4;j++)box(12.62+j*4.86,y,-2,3.96,.1,.09,iron)
+ for(let i=0;i<15;i++)grove(-10-i*.64,0,-3-i%4,4+i%6,1)
  box(-4,2,-4.7,9,4,5,white,'brick')
  face(-4,1.53,-2.185,8.65,2.7,'white',E([.36,.49,.47]))
- face(-4,3.44,-2.17,8.51,.83,'town1',E(white))
- box(-4,2.92,-1.77,9,.14,.92,tin)
+ box(-4,3.411,-.668,8.83,.918,.191,navy)
+ face(-4,3.416,-.561,8.61,.779,'town1',E(white))
+ box(-4,3.884,-.686,8.938,.086,.236,winter?frost:tin)
+ box(-4,2.92,-1.42,9,.14,1.67,tin)
  for(let i=0;i<6;i++){
   let x=-7.46+i*1.18
   box(x,1,-1.63,1.14,1.83,.76,E([.53,.68,.58]))
@@ -6551,7 +6582,9 @@ function maple(){
   face(x,2.84,-1.27,.73,.059,'white',wood)
  }
  for(let i=0;i<5;i++)box(-8.21+i*2.09,1.4,-.62,.078,3,.107,iron)
- box(-4,.17,-.62,8.56,.39,.24,tin)
+ box(-4,.125,-.62,8.56,.49,.24,tin)
+ box(-4,2.704,-.62,8.56,.097,.109,iron)
+
  box(.13,1.38,-.796,1.12,2.8,.209,tin)
  face(.13,1.58,-.677,.89,1.92,'flat',E([.64,.98,.89]))
  box(.41,1.28,-.627,.07,.48,.08,iron)
@@ -6906,9 +6939,9 @@ function snowLine(){
   let top=j=>Math.min(1,j*.57,(n-j)*.56)*(.32+.079*Math.sin(j*1.32+x)+.065*Math.cos(j*4))
   for(let i=0;i<n;i++){
    let h=top(i),d=top(i+1)-h
-   quad([x+i*step,h,z],[step,d,0],[0,-.47,.6],'concrete',frost,1,.64,.5)
+   quad([x+i*step,h,z],[step,d,0],[0,-.47,.6],'white',mul(frost,1.32),1,.64,.5)
    quad([x+i*step,h,z],[step,d,0],[0,-.47,-.59],'white',frost,1,1,.52)
-   quad([x+i*step,h+.014,z-.012],[step,d,0],[0,-.036,.091],'white',[.93,.94,1])
+   quad([x+i*step,h+.005,z-.003],[step,d,0],[0,-.021,.032],'white',mul(frost,.85))
   }
  }
  for(let j=0;j<16;j++){
@@ -6997,7 +7030,11 @@ function mainStreet(){
   box(x,.18,10.54,.072,.52,.48,iron);box(x,.584,10.78,.084,1.06,.086,iron)
  }
  box(-6.25,1.44,10.72,.084,3.11,.085,iron)
- face(-6.25,2.68,10.79,1.41,.32,'town3',E(warm))
+ box(-6.25,2.57,10.77,1.42,.54,.084,navy)
+ face(-6.25,2.68,10.823,1.35,.25,'card2',E(white))
+ face(-6.25,2.44,10.823,1.35,.19,'card3',E(warm))
+ if(winter)box(-6.25,2.86,10.77,1.44,.06,.119,frost)
+ for(let x of [-5.38,-3.86])for(let j=0;j<3;j++)face(x,.552+j*.135,10.852,.034,.034,'white',tin)
  face(-6.25,1.58,10.79,.416,.61,'print2',warm)
  if(winter)box(-4.62,1.001,10.8,2.104,.063,.146,frost)
  // Opposite sidewalk.
@@ -7092,7 +7129,7 @@ function street(){
  }
  for(let i=0;i<88;i++){let x=rand()*58-29,z=i<46?-14-rand()*5:i<64?20+rand()*5:rand()*34-14;if(i>=64)x=(i%2?1:-1)*(20+rand()*6);let h=5+rand()*9;face(x,h/2-.4,z,h*.61,h,'tree');side(x,h/2-.4,z,h*.61,h,'tree')}
  for(let x of [-14,2,16]){box(x,4,-3,.22,8,.22,iron,'wood');box(x,7.7,-3,2.5,.14,.18,iron);for(let h of [7.6,7.9,7.1])for(let i=0;i<12;i++){let y=j=>h-.8*Math.sin(Math.PI*j/12);quad([x+i*16/12,y(i),-3],[16/12,y(i+1)-y(i),0],[0,-.048,0],'white',[.04,.04,.05])}}
- box(11.7,2.96,3,.15,6,.15,iron);box(11.22,6,3,1.12,.1,.14,iron);box(10.8,5.88,3,.6,.16,.41,district.lamp?E(warm):iron);
+ box(11.7,2.96,3.79,.15,6,.15,iron);box(11.22,6,3.79,1.12,.1,.14,iron);box(10.8,5.88,3.79,.6,.16,.41,district.lamp?E(warm):iron);
  // Open storefront and brick bar
  for(let x of [-11.5,1.5])side(x,1.7,-6,12,3.4,'brick',white,.7,5,2);
  for(let x of [-8.675,-1.325]){
@@ -7172,12 +7209,21 @@ function street(){
  }
  for(let x of [-7,-3,5,9])box(x,.04,1.55,.15,.1,.42,amber)
  // the payphone past the bar: a post, a hood, a handset, a little lit card that says PHONE
- box(12.95,1.05,.85,.09,2.1,.09,iron);box(12.95,1.78,.98,.66,.96,.36,[.15,.19,.25]);box(12.95,2.3,.98,.74,.08,.44,iron)
- face(12.95,2.12,1.17,.46,.15,'white',E([.37,.77,.72]));box(12.8,1.66,1.17,.1,.36,.07,iron);box(13.08,1.62,1.17,.16,.22,.04,[.3,.32,.36])
- for(let i=0;i<9;i++)face(13.037+i%3*.043,1.689-Math.floor(i/3)*.051,1.198,.03,.035,'white',warm)
- for(let h of [1.51,1.81])box(12.8,h,1.221,.129,.098,.118,iron)
- for(let j=0;j<13;j++)quad([12.8+j*.016,1.45-.258*Math.sin(j*.241),1.19],[.017,-.258*(Math.sin((j+1)*.241)-Math.sin(j*.241)),0],[0,-.022,0],'white',iron)
- glow(12.95,2.12,1.2,.55,'95,196,184')
+ box(12.95,1.05,1.85,.09,2.1,.09,iron);box(12.95,1.78,1.98,.66,.96,.36,[.15,.19,.25]);box(12.95,2.3,1.98,.74,.08,.44,iron)
+ face(12.95,2.12,2.17,.46,.15,'white',E([.37,.77,.72]));box(12.8,1.66,2.17,.1,.36,.07,iron);box(13.08,1.62,2.17,.16,.22,.04,[.3,.32,.36])
+ for(let i=0;i<9;i++)face(13.037+i%3*.043,1.689-Math.floor(i/3)*.051,2.198,.03,.035,'white',E([.83,.84,.71]))
+ for(let h of [1.51,1.81]){
+  box(12.8,h,2.221,.129,.098,.118,iron)
+  face(12.8,h+.028,2.283,.107,.012,'white',tin)
+ }
+ face(12.79,1.674,2.212,.019,.216,'white',tin)
+ for(let j=0;j<13;j++)quad([12.8+j*.016,1.45-.258*Math.sin(j*.241),2.19],[.017,-.258*(Math.sin((j+1)*.241)-Math.sin(j*.241)),0],[0,-.022,0],'white',iron)
+ face(12.95,2.12,2.18,.57,.14,'card0',E(white))
+ face(13.03,1.92,2.18,.32,.082,'card1',E(warm))
+ box(12.95,.11,1.85,.37,.22,.37,tin)
+ for(let x of [12.63,13.27])box(x,1.82,2.17,.026,.95,.32,tin)
+ box(12.95,2.26,2.2,.65,.019,.18,E(mint))
+ glow(12.95,2.12,2.2,.55,'95,196,184')
 }
 // E(c): the same colour, marked as glowing on its own (the shader reads a negative colour as emissive)
 const E=c=>[-Math.abs(c[0]),-Math.abs(c[1]),-Math.abs(c[2])],racks=[-9,-5,-1],wood=[.45,.21,.135],wine=[.43,.11,.17],peach=[1,.61,.4],mint=[.21,.64,.54],honey=[1,.78,.37]
@@ -7268,13 +7314,15 @@ function interior(){
   for(let x of [-4.6,-3.18,-1.76]){
    box(x,.43,-.85,.12,.86,.12,iron);ball(x,.84,-.85,.45,.12,.45,wine)
   }
-  box(4.42,.71,-1.94,3.13,1.42,.56,wine)
-  box(4.42,.34,-1.42,3.13,.65,.68,[.66,.2,.24])
-  box(3.64,.64,-.32,2.93,.12,1.23,wood)
-  box(3.64,.32,-.32,.22,.64,.22,iron)
-  bottle(3.43,.71,-.31,1);bottle(4,.71,-.44,0)
-  box(2.72,.92,-.25,.35,.42,.06,warm)
-  for(let j=0;j<7;j++)for(let k=0;k<7;k++)if(rand()<.55)face(2.63+j*.03,.83+k*.03,-.211,.03,.03,'white',navy)
+  if(scene){
+   box(4.42,.71,-1.94,3.13,1.42,.56,wine)
+   box(4.42,.34,-1.42,3.13,.65,.68,[.66,.2,.24])
+   box(3.64,.64,-.32,2.93,.12,1.23,wood)
+   box(3.64,.32,-.32,.22,.64,.22,iron)
+   bottle(3.43,.71,-.31,1);bottle(4,.71,-.44,0)
+   box(2.72,.92,-.25,.35,.42,.06,warm)
+   for(let j=0;j<7;j++)for(let k=0;k<7;k++)if(rand()<.55)face(2.63+j*.03,.83+k*.03,-.211,.03,.03,'white',navy)
+  }
   for(let i=0;i<8;i++)box(-2.31+(i%2)*.33-.17,1.356,-2.09+.1*Math.floor(i/2),.25,.01,.017,wine)
   box(4.99,2.72,-4,1.58,1.21,.17,wood);face(4.99,2.72,-3.9,1.47,1.08,'white',navy)
   for(let j=0;j<5;j++)box(4.9,3.05-j*.16,-3.87,.65+(j%3)*.17,.04,.025,warm)
@@ -7325,7 +7373,12 @@ function interior(){
   ball(-4.77,1.34,-1.85,.19,.1,.19,honey)
  }
 }
-function bottle(x,y,z,i){let c=[mint,peach,honey][i];box(x,y+.16,z,.16,.32,.15,c);box(x,y+.39,z,.067,.17,.067,c);face(x,y+.17,z+.078,.14,.14,'white',warm)}
+function bottle(x,y,z,i){let c=[mint,peach,honey][i];box(x,y+.16,z,.135,.32,.137,mul(c,.59));box(x,y+.39,z,.057,.16,.061,mul(c,.63))
+ box(x,y+.326,z,.098,.046,.096,mul(c,.73))
+ box(x,y+.46,z,.069,.036,.072,honey)
+ face(x,y+.17,z+.07,.134,.133,'white',warm)
+ face(x,y+.19,z+.073,.13,.047,'white',i?wine:pine)
+ face(x-.048,y+.279,z+.072,.012,.067,'white',warm)}
 // Cut cloth between shoulder, elbow and hand. The forearms actually reach the counter.
 function limb(a,b,r,c){
  let dx=b[0]-a[0],dy=b[1]-a[1],dz=b[2]-a[2],d=Math.hypot(dx,dy,dz)||1
@@ -7441,17 +7494,182 @@ function hale(x,z,ph){
 }
 // Foreground sets are submitted only for their shot. All are in world
 // space, so the windshield, cup and pine branches can occlude the street.
+// Pleated paper shade, dark brass foot and a pool of light on the table.
+function paperLamp(x,y,z,s,t){
+ box(x,y+.027*s,z,.26*s,.054*s,.23*s,wood)
+ box(x,y+.26*s,z,.033*s,.49*s,.033*s,honey)
+ for(let j=0;j<14;j++){
+  let a=j*Math.PI/7,b=a+Math.PI/7
+  for(let k=0;k<4;k++){
+   let r=(.216-.021*k)*s
+   quad([x+r*Math.cos(a),y+s*(.352+.071*k),z+r*Math.sin(a)],
+    [r*(Math.cos(b)-Math.cos(a)),0,r*(Math.sin(b)-Math.sin(a))],
+    [-.021*s*Math.cos(a),.075*s,-.021*s*Math.sin(a)],'white',E(mul(j%2?peach:honey,1-.063*k)))
+  }
+ }
+ dynHalos.push([x,y+.44*s,z,.57*s,'255,147,58',.44+.012*Math.sin(t)])
+ dynHalos.push([x,y+.08*s,z,.54*s,'255,138,47',.31,1,.36])
+}
 function cutaway(v,t,low){
+ if(v===1){
+  // Drop slot and hours card at the entrance.
+  box(-3.12,.81,1.11,.79,1.62,.58,navy)
+  box(-3.12,1.63,1.11,.87,.084,.69,tin)
+  face(-3.12,1.41,1.412,.74,.162,'s8',E(warm))
+  face(-3.12,1.19,1.414,.62,.115,'white',iron)
+  box(-3.12,1.27,1.43,.69,.05,.13,tin)
+  face(-3.12,.59,1.417,.62,.14,'s11',warm)
+  if(winter)box(-3.12,1.69,1.1,.82,.054,.58,frost)
+  dynHalos.push([-5,2.55,.31,.86,'255,84,39',.22])
+ }
+ if(v===2){
+  face(7.417,4.364,-5.31,3.97,.526,'card11',E(warm))
+  box(4.23,1.32,-4.48,.118,2.42,.13,iron)
+  face(4.23,2.41,-4.37,1.8,.56,'card12',E(white))
+  for(let s of [-1,1])for(let j=0;j<6;j++){
+   let x=s*3.77+1.94*Math.sin(j*.25)-.25
+   box(x,.226+j*.087,8-j*1.74,.091,.51,.095,iron)
+   face(x,.433+j*.087,8.072-j*1.74,.106,.093,'white',E(peach))
+  }
+  for(let j=0;j<9;j++)face(-4.68+j*.385,6.25,-.15,.068,.067,'white',E(honey))
+ }
+ if(v===3){
+  dynHalos.push([12.95,2.12,2.2,.59,'100,245,218',.26])
+  for(let j=0;j<3;j++)face(13.04,1.822-j*.022,2.175,.19-j*.036,.009,'white',warm)
+ }
+ if(v===4){
+  // Unsorted returns seen from behind the counter.
+  box(-3.86,.462,-1.85,1.66,.91,.76,white,'wood')
+  box(-3.86,.957,-1.85,1.72,.094,.84,wood)
+  for(let i=0;i<8;i++){
+   let x=-4.41+i*.076
+   box(x,1.198,-1.97,.069,.382,.28,[navy,wine,pine,iron][i%4])
+   face(x,1.21,-2.12,.049,.226,'white',warm)
+   face(x,1.306,-2.123,.041,.038,'white',i%2?mint:peach)
+  }
+  face(-4.13,.834,-2.238,-.789,.124,'s8',E(warm))
+  paperLamp(-3.655,1.01,-1.746,.812,t)
+  floor(-5,.036,-.56,1.91,.87,'carpet',wine)
+  face(-5,2.37,-.119,-1.29,.25,'s11',E(warm))
+  dynHalos.push([-5,2.51,-.16,.76,'252,185,120',.17])
+ }
+ if(v===5||v===16){
+  // A trailing microphone lead and low lamps on the stage lip.
+  for(let j=0;j<18;j++){
+   let a=j*.39
+   quad([2+.11*j,.389,-4.65-.24*Math.sin(a)],[.117,0,.24*(Math.sin(a)-Math.sin(a+.39))],[0,0,.026],'white',iron)
+  }
+  for(let j=0;j<10;j++){
+   let x=-.98+j*.66
+   face(x,.245,-4.136,.136,.047,'white',E(honey))
+   dynHalos.push([x,.26,-4.12,.34,'252,129,48',.31])
+  }
+  for(let x of [-.2,4.18])dynHalos.push([x,2.46,-7.14,1.74,'255,99,64',.21,1,1.72])
+  face(4.99,3.12,-3.81,1.38,.271,'card9',E(warm))
+  if(v===5){
+   for(let j=0;j<3;j++){
+    let x=-3.9+j*1.05
+    bottle(x,1.247,-1.96,j)
+    floor(x+.31,1.262,-1.97,.24,.24,'white',warm)
+   }
+  }
+ }
+ if(v===6){
+  for(let j=0;j<4;j++)for(let s of [-1,1]){
+   let x=-2+s*1.31,z=6-j*3.29
+   box(x,1.39,z,.253,.089,.251,winter?frost:tin)
+   for(let y of [1.06,1.123])box(x,y,z,.237,.04,.237,warm)
+   if(j<3)for(let k=0;k<8;k++){
+    let f=k*Math.PI/8
+    quad([x,1.09-.44*Math.sin(f),z-.41125*k],[0,.44*(Math.sin(f)-Math.sin(f+Math.PI/8)),-.41125],[0,.043,0],'white',warm)
+   }
+  }
+  for(let s of [-1,1])for(let j=0;j<13;j++){
+   let x=s*(4.82+.23*Math.sin(j*5)),z=-2+j*.4
+   ball(x,.16,z,.52,.29+.19*Math.cos(j*3),.521,winter?frost:tin,5)
+  }
+  for(let j=0;j<19;j++){
+   let x=2.04+.147*j,z=2.73+.31*Math.sin(j*4)
+   quad([x,0,z],[.02,0,0],[.09,.39+.33*Math.sin(j*17),0],'white',wood)
+  }
+  for(let i=0;i<6;i++)for(let j=0;j<9;j++){
+   let z=-16+j*1.19
+   floor((i*3.18-8.64)*(8-z)/27+.09*Math.sin(t+j),.044,z,.28+.21*Math.cos(t+i+j),.08,'white',E(mul(peach,.68-.056*j)))
+  }
+ }
+ if(v===7){
+  face(-6.25,1.59,10.801,.452,.656,'white',warm)
+  for(let i=0;i<9;i++)face(-6.25,1.84-i*.062,10.809,.367,i%3?.017:.042,'white',i%3?iron:wine)
+  for(let i=0;i<3;i++)box(-4.01,.477+i*.037,10.52,.357,.035,.24,i?warm:tin)
+ }
+ if(v===8){
+  for(let s of [-1,1])box(4.04+s*1.43,4.21,18.32,1.07,1.86,.082,wine)
+  box(4,3.41,18.33,3.33,.66,.244,wood)
+  box(4,3.776,18.44,2.23,.073,.34,wood)
+  paperLamp(3.39,3.814,18.49,.69,t)
+  box(4.474,3.833,18.54,.187,.035,.089,wine)
+  face(4.474,3.835,18.588,.168,.029,'card4',E(warm))
+  floor(4.353,3.82,18.54,.095,.028,'white',honey)
+ }
+ if(v===9){
+  // Chrome trim, wash prices and a slatted bench.
+  for(let x of [-7.82,-6.19])box(x,.198,.27,.09,.49,.57,iron)
+  for(let j=0;j<4;j++)box(-7,.445,.046+j*.146,2.12,.071,.13,wood)
+  for(let j=0;j<3;j++)box(-7,.63+j*.163,.054,2.12,.13,.09,wood)
+  for(let j=0;j<6;j++){
+   let x=-7.46+j*1.18
+   face(x,1.361,-1.181,1.06,.035,'white',warm)
+   box(x+.412,.96,-1.12,.042,.21,.072,tin)
+   face(x,1.932,-1.208,1.15,.046,'white',warm)
+  }
+  face(-6.98,2.227,-.525,1.76,.36,'card5',E(white))
+  for(let j=0;j<18;j++)floor(-4.57+Math.sin(j*23)*.37,-.067,.18+j*.27,1.4+.95*Math.sin(j*14),.099,'white',E(mul(mint,.56-j*.024)))
+ }
+ if(v===10){
+  face(5,2.079,-2.24,1.71,.34,'card6',E(warm))
+  for(let j=0;j<9;j++)face(5,.14+j*.187,-2.245,2.14,.02,'white',iron)
+  box(5.83,1.08,-2.177,.047,.32,.079,tin)
+  for(let j=0;j<4;j++){
+   box(2.26+j*.46,.57,.189,.052,.99,.05,tin)
+   for(let k=0;k<3;k++)box(2.25+k*.37,1.24+j*1.28,-2.27,.228,.09,.26,iron)
+  }
+  face(3,.73,.219,.85,.178,'card15',warm)
+  for(let j=0;j<14;j++)floor(5+.21*Math.sin(j*14),-.068,-1.47+j*.21,1.16+.62*Math.cos(j),.099,'white',E(mul(peach,.48-.021*j)))
+  dynHalos.push([5,2.09,-1.84,1.86,'255,150,65',.29,.79,1.3])
+ }
+ if(v===11){
+  face(17.1,3.81,.104,2.17,.44,'card7',E(white))
+  for(let j=0;j<3;j++){
+   let x=12.13+j*4.86
+   box(x,.524,-1.506,.094,1.26,.106,wood)
+   box(x,1.14,-1.506,.49,.355,.51,j?pine:wine)
+   box(x,1.339,-1.506,.539,.055,.58,winter?frost:tin)
+   face(x,1.16,-1.233,.21,.063,'white',warm)
+   box(x+.27,1.34,-1.487,.036,.425,.048,iron)
+   face(x+.355,1.501,-1.458,.16,.104,'white',red)
+  }
+ }
+
  if(v===12){
   let x=4,z=13.48
-  box(x,.87,z,2.61,.35,.64,iron)
-  box(x,1.054,z-.13,2.42,.052,.28,navy)
-  face(x,1.96,13.59,2.64,.21,'white',iron)
+  box(x,.87,z,3.68,.35,.64,iron)
+  box(x,1.054,z-.13,3.67,.052,.28,navy)
+  for(let s of [-1,1])box(x+s*1.424,1.481,z,.557,1.213,.151,iron)
+  face(x,2.093,13.59,3.84,.48,'white',iron)
   for(let s of [-1,1])quad([x+s*.86,1.94,13.54],[s*.34,-1.06,.06],[s*.139,0,0],'white',iron)
-  box(x+.19,1.816,13.68,.36,.105,.061,iron)
-  face(x+.19,1.815,13.712,.32,.083,'flat',E([.32,.39,.47]))
-  box(x+.19,1.94,13.68,.019,.197,.017,iron)
-  face(x+.42,1.032,13.808,.27,.047,'print1',E(honey))
+  box(x-.18,1.816,13.68,.36,.105,.061,iron)
+  face(x-.18,1.815,13.712,.32,.083,'white',E([.19,.24,.34]))
+  for(let j=0;j<7;j++)face(x-.30+j*.039,1.796+.009*Math.sin(j),13.716,.02,.012,'white',E(j%2?honey:peach))
+  box(x,.93,13.76,2.5,.26,.13,navy)
+  for(let j=0;j<5;j++)face(x+.02,.966+j*.014,13.832,.34,.006,'white',iron)
+  for(let j=0;j<6;j++)face(x+.306+.045*j,.946,13.835,.034,.028,'white',j===3?E(peach):tin)
+  face(x+.425,1.009,13.837,.324,.074,'print1',E(honey))
+  dynHalos.push([x+.42,1,13.84,.19,'255,148,62',.27])
+  let swing=.019*Math.sin(t*.69)
+  quad([x-.18,1.77,13.7],[.004,0,0],[swing,-.127,0],'white',iron)
+  for(let j=0;j<3;j++)face(x-.18+swing,1.626-.027*j,13.706,.043+j*.022,.031,'white',pine)
+  box(x-.18,1.94,13.68,.019,.197,.017,iron)
+
   for(let j=0;j<24;j++){
    let a=j*Math.PI/12,b=a+Math.PI/12
    quad([x-.418+.248*Math.cos(a),.921+.224*Math.sin(a),13.86],[.248*(Math.cos(b)-Math.cos(a)),.224*(Math.sin(b)-Math.sin(a)),0],[-.029*Math.cos(a),-.029*Math.sin(a),0],'white',iron)
@@ -7464,52 +7682,113 @@ function cutaway(v,t,low){
  }
  if(v===13){
   let x=-2,z=13.3
-  box(x,4.91,z,3,.18,.55,wood)
-  box(x+.54,5.5,z,.047,1.48,.08,wood)
-  for(let j=0;j<3;j++)box(x,6.03+j*.07,z,2.9,.049,.1,wood)
-  plant(x-.62,5,z,.84)
-  plant(x+.88,5,z,.59)
-  box(x+.29,5.1,z,.14,.2,.14,peach)
-  ball(x+.29,5.227,z,.022,.044+.009*Math.sin(t*7),.023,E(honey),5)
-  dynHalos.push([x+.29,5.22,z,.23,'255,173,78',.41])
+  box(x,4.76,z,3.51,.108,.51,white,'wood')
+  box(x,4.18,z,3.51,1.08,.32,wood)
+  for(let s of [-1,1])box(x+s*1.647,5.35,z,.779,1.96,.128,wood)
+  for(let s of [-1,1]){
+   box(x+s*1.287,5.35,z,.08,1.68,.106,wood)
+   for(let j=0;j<6;j++)box(x+s*(1.16+j*.062),5.32,z+.26+.031*Math.cos(j*3),.068,1.84,.072,j%2?wine:wood)
+  }
+  box(x+.62,5.476,z,.054,1.48,.079,wood)
+  for(let j=0;j<3;j++)box(x,5.91+j*.075,z,2.9,.044,.136,wood)
+  for(let j=0;j<2;j++)box(x+.87,4.851+.075*j,z+.071,.521,.072,.299,j?pine:wine)
+  for(let j=0;j<2;j++)face(x+.87,4.851+.075*j,z+.225,.4,.046,'white',warm)
+  let px=x-1.171
+  box(px,4.945,z,.29,.252,.276,wood)
+  box(px,5.074,z,.327,.049,.31,peach)
+  for(let j=0;j<11;j++){
+   let a=j*2.4,h=.27+.14*Math.sin(j*7),u=Math.cos(a)*.125
+   quad([px,5.08,z],[u,h,.14*Math.sin(a)],[.059,.012,0],'white',j%2?pine:mint)
+   quad([px+u,5.08+h,z+.14*Math.sin(a)],[.074*Math.cos(a),-.147,0],[.056,0,0],'white',j%2?pine:mint)
+  }
+  for(let j=0;j<3;j++){
+   let xx=x+.325+j*.127,h=.139+.115*Math.sin(1+j*2)**2
+   box(xx,4.818+h/2,z+.065,.094,h,.096,warm)
+   ball(xx,4.847+h,z+.065,.017,.038+.005*Math.sin(t*6+j),.017,E(honey),5)
+   dynHalos.push([xx,4.851+h,z+.095,.225,'255,162,65',.58])
+  }
+
  }
  if(v===14){
-  box(-5.39,.921,-.91,2.68,.096,.76,wood)
+  box(-5.39,.921,-.91,3.68,.096,1.11,white,'wood')
+  box(-5.39,.415,-.91,3.61,.916,1.045,wood)
+  for(let j=0;j<3;j++)face(-5.54+j*.85,.742,-1.448,.718,.166,'white',navy)
   box(-5.98,1.344,-.81,.89,.735,.57,tin)
   face(-5.98,1.384,-1.11,.757,.516,'white',iron)
   let signal=Math.floor(t/18)%3
-  face(-5.98,1.382,-1.124,-.682,.44,signal===0?'ident':signal===1?'town2':'print0',E([.83,.94,1]))
+  face(-5.98,1.382,-1.124,-.682,.44,signal===0?'ident':signal===1?'saloon':'flat',E([.83,.94,1]))
   for(let j=0;j<3;j++)face(-5.74+j*.056,1.04,-1.134,.04,.03,'white',j?navy:E(red))
   dynHalos.push([-5.98,1.37,-1.13,.66,'129,187,243',.15+.04*Math.sin(8*t)])
+  for(let j=0;j<6;j++)face(-5.99,1.048+j*.009,-1.121,.266,.004,'white',iron)
+  for(let j=0;j<2;j++)ball(-6.286+j*.095,1.057,-1.132,.034,.033,.016,iron,6)
+  box(-5.98,1.745,-.922,.49,.058,.32,navy)
+  face(-5.98,1.747,-1.09,-.39,.039,'card8',warm)
+  for(let s of [-1,1])limb([-5.98,1.756,-.85],[-5.98+s*.27,2.018,-.83],.005,tin)
+  for(let j=0;j<3;j++)face(-5.402,1+j*.07,-.98,-.282,.046,j===1?'card14':'white',warm)
   box(-5.013,1.076,-.987,.18,.21,.18,warm)
   floor(-5.013,1.184,-.987,.152,.156,'white',iron)
-  box(-4.914,1.064,-.987,.084,.089,.027,warm)
+  for(let h of [1.026,1.122])box(-4.894,h,-.987,.079,.018,.026,warm)
+  box(-4.86,1.074,-.987,.018,.111,.026,warm)
+  face(-5.013,1.08,-1.082,-.171,.045,'print1',E(warm))
+  paperLamp(-4.47,.97,-.93,.87,t)
+  floor(-5.23,.978,-1.197,.235,.149,'white',warm)
+  for(let j=0;j<5;j++)floor(-5.23,.98,-1.24+.019*j,.16,.006,'white',iron)
   for(let j=0;j<3;j++)dynHalos.push([-5+.021*Math.sin(j+t),1.2+.26*((t*.39+j/3)%1),-.986,.034,'252,226,196',.13])
   for(let j=0;j<3;j++)box(-5.412,1+j*.07,-.86,.34,.064,.22,j===1?wine:navy)
  }
  if(v===15){
-  let x=-8.65,z=-1.18
-  for(let j=0;j<8;j++){
-   let h=.524+j*.275,r=.684-j*.069
-   for(let s of [-1,1]){
-    quad([x,h+.51,z],[s*r,-.59,s*.124],[0,-.193,0],'white',j%2?pine:navy)
-    ball(x+s*r*.71,h-.036,z-.12,.068,.081,.069,j%2?E(peach):wine,5)
-    if(!low||j%2)dynHalos.push([x+s*r*.71,h-.03,z-.16,.19,j%2?'255,185,87':'181,232,190',.37])
+  let x=-7.68,z=-.738
+  box(x,.38,z,.14,.77,.14,wood)
+  // Overlapping whorls of shaded boughs. Bulbs sit just outside each skirt.
+  for(let j=0;j<7;j++){
+   let y=.293+j*.251,r=.732-.094*j
+   for(let i=0;i<12;i++){
+    let a=i*Math.PI/6+j*.27,b=a+Math.PI/6
+    let dx=r*Math.cos(a),dz=r*Math.sin(a)
+    let c=mul([.079,.325,.225],.76+.23*Math.sin(i*51+j)+.26*Math.cos(a))
+    quad([x+dx,y,z+dz],[r*Math.cos(b)-dx,.052*Math.sin(i*4),r*Math.sin(b)-dz],[-dx*.59,.365,-dz*.59],'white',c)
+    if(dz<.09){
+     let u=x+dx*1.04,h=y+.06*Math.sin(i*2+j),w=z+dz*1.06-.059
+     let col=(j+i)%4
+     face(u,h,w,.048,.067,'white',E([peach,honey,mint,warm][col]))
+     if(!low||i%2)dynHalos.push([u,h,w,.132,col===2?'137,245,204':'255,162,53',.37+.12*Math.sin(t*1.44+i)])
+     if(i%3===1)ball(u,h+.088,w,.048,.055,.05,col%2?wine:honey,5)
+    }
    }
   }
-  box(x,1.38,z,.079,2.4,.08,wood)
+  for(let j=0;j<5;j++){
+   let a=j*1.2566
+   quad([x,2.304,z],[.134*Math.sin(a),.134*Math.cos(a),0],[.042*Math.cos(a)-.068*Math.sin(a),-.042*Math.sin(a)-.068*Math.cos(a),0],'white',E(honey))
+  }
+  dynHalos.push([x,2.304,z,.235,'255,183,56',.67])
+  for(let j=0;j<4;j++){
+   let u=x+.61-.398*j,h=.24+j%3*.106,w=z-.55-.05*Math.cos(j)
+   box(u,.025+h/2,w,.399,h,.356,[wine,pine,wood,navy][j])
+   face(u,.025+h/2,w-.184,.054,h,'white',warm)
+   floor(u,.03+h,w,.058,.36,'white',warm)
+   face(u,.03+.69*h,w-.185,.399,.043,'white',warm)
+  }
+
  }
  if(v===16){
-  box(2,.735,-.81,2.65,.119,1.19,wood)
-  box(2,1.018,-.83,.184,.45,.18,tin)
-  box(2,1.045,-.834,.164,.34,.184,E(peach))
-  dynHalos.push([2,1.06,-.74,.55,'255,138,43',.42])
-  for(let i of [-1,1]){
-   box(2+i*1.24,.671,-.9,.22,1.6,1.74,wine)
-   bottle(2+i*.66,.8,-.78,i+1)
-   floor(2+i*.485,.813,-.581,.214,.289,'white',warm)
-   for(let j=0;j<5;j++)floor(2+i*.485,.817,-.68+j*.04,.145,.011,'white',wine)
+  box(2,.735,-.81,2.65,.119,1.31,white,'wood')
+  box(2,.725,-.141,2.65,.033,.023,honey)
+  for(let s of [-1,1]){
+   box(2+s*1.24,.674,-.89,.216,1.58,1.74,wine)
+   box(2+s*1.24,1.48,-.89,.236,.047,1.76,wood)
+   for(let j=0;j<8;j++)box(2+s*1.122,1.122,-1.61+.213*j,.055,.656,.186,mul(wine,1+.16*Math.sin(j)))
   }
+  paperLamp(1.19,.801,-1.12,.91,t)
+  bottle(2.75,.798,-.97,0)
+  bottle(2.986,.798,-.776,1)
+  for(let j=0;j<2;j++){
+   let x=1.53+.84*j,z=-.432-.32*j
+   floor(x,.801,z,.31,.409,'white',warm)
+   floor(x,.804,z-.146,.265,.059,'card9',white)
+   for(let i=0;i<6;i++)floor(x-.025,.806,z-.074+i*.042,.19+.037*Math.sin(i),.009,'white',iron)
+   limb([x+.139,.819,z-.105],[x+.206,.819,z+.174],.012,j?wine:navy)
+  }
+
  }
 }
 
@@ -7603,7 +7882,7 @@ function animate(t,view,low){
    let rc=t%3.2;
    if(rc<1.2){
     let rg=.5+.5*Math.sin(rc*Math.PI/1.2)*(.75+.25*Math.sin(rc*38));
-    dynHalos.push([12.95,2.12,1.2,1.15,'95,196,184',.38*rg*M.glow]);
+    dynHalos.push([12.95,2.12,2.2,1.15,'95,196,184',.38*rg*M.glow]);
    }
   }
   // At closing, the hall empties. A porch lamp is left on for the cab.
@@ -7854,12 +8133,12 @@ function casework(aim,choice){
   for(let i=0;i<15;i++)face(x,Y+.36-i*.073,z+.069,.021,.028,'white',iron)
  }
 }
-const views=[null,[-1.73,1.52,6.92,-5.27,2.11,0],[.14,1.64,9.13,.48,4.52,-6],[14.98,1.69,4.05,11.24,1.82,0],[-4.02,1.58,-3.29,-5.84,1.22,1],[4.83,1.71,2.13,.77,1.75,-4.5],[0,2.34,8,0,2.6,-17],
- [.46,1.57,15.09,-3.48,1.42,9.13],[4.35,4.21,19.29,-1.6,2.68,0],
- [-2.47,1.33,5.33,-4.19,1.72,-1],[1.07,1.53,5.91,5.17,2.15,-1],[12.93,1.74,7.77,17.69,2.67,-5],
- [4,1.344,14.68,4,2.51,0],[-2,5.49,14.66,-2,2.61,0],
- [-5.44,1.52,-2.38,-5.44,1.39,1],[-7.926,1.58,-2.57,-7.38,1.42,2],
- [2,1.35,.89,2,1.61,-5.88]]
+const views=[null,[-1.57,1.49,8.35,-5.1,2.42,0],[.56,1.52,8.38,.7,3.98,-6],[14.05,1.54,3.86,11.67,1.69,1.12],[-4.54,1.39,-3.57,-4.91,1.15,1],[3.24,1.82,2.55,.39,1.66,-4.5],[.64,1.86,7.66,-.35,2.29,-17],
+ [.28,1.39,14.67,-3.43,1.46,9.13],[4.31,4.18,19.44,-1.48,2.32,0],
+ [-1.52,1.25,6.09,-3.81,1.84,-1],[1.92,1.19,5.59,5.81,1.91,-1],[10.65,1.48,6.38,15.74,2.29,-6],
+ [4,1.371,14.94,5.78,1.84,0],[-2,5.46,14.95,-3.88,2.72,0],
+ [-5.26,1.55,-2.76,-5.58,1.14,1],[-6.46,1.31,-3.594,-6.92,1.171,0],
+ [1.65,1.42,1.24,2.38,1.28,-5.88]]
 const frame=function(t,choice,pins,light,zoom,rest,aim,view=0,meter){
  if(disposed||(gl.isContextLost&&gl.isContextLost()))return;
  const index=view===2?1:view===6?2:view===5||view===16?3:view>=9&&view<=11?4:0,group=groups[index],low=meter&&meter.tier
@@ -7909,12 +8188,14 @@ const frame=function(t,choice,pins,light,zoom,rest,aim,view=0,meter){
  gl.uniform3f(eye,X,Y,Z);gl.uniform4f(rot,ca,sa,cp,sp)
  render(group[0],group[1])
  if(aim&&aim.dock){dynHalos.length=0;aim.lens=stretch;casework(aim,choice)}
- else {animate(t,view,low);if(view>=12)cutaway(view,t,low)}
+ else {animate(t,view,low);if(view)cutaway(view,t,low)}
  if(meter){meter.vertices=group[1]+used/15;meter.overflow=overflow}
  overflow=false
  gl.bindBuffer(gl.ARRAY_BUFFER,moving);gl.bufferSubData(gl.ARRAY_BUFFER,0,vertices.subarray(0,used))
  render(moving,used/15);used=0
  for(let [x,y,z,r,c] of glows[index]){
+  // The exterior bulbs are behind the windscreen header or curtains.
+  if(z===2&&r===.55&&(view===8||view===12||view===13))continue
   let h=(x-X)*sa-(z-Z)*ca,d=h*cp+(y-Y)*sp
   if(d<.5)continue
   let u=400+464*((x-X)*ca+(z-Z)*sa)/d,v=225-464*((y-Y)*cp-h*sp)/d
