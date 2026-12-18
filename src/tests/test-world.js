@@ -170,7 +170,7 @@ ok(n4.tonight().length === 3, "non-consecutive repeat is kept");
     this.onload && this.onload();
   };
   const env = {
-    Date: StepDate, Math, JSON, setInterval: (f) => { intervalFn = f; }, XMLHttpRequest: FakeXHR,
+    document:{hidden:false}, Date: StepDate, Math, JSON, setInterval: (f) => { intervalFn = f; }, XMLHttpRequest: FakeXHR,
     localStorage: { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } },
     outLook: (m, w) => ({ mode: m, wx: w })
   };
@@ -186,6 +186,10 @@ ok(n4.tonight().length === 3, "non-consecutive repeat is kept");
   ok(calls.length === 1, "backoff prevents hammering Open-Meteo within 5 minutes");
 
   // after 5m backoff, response without daily preserves existing rise/set
+  env.document.hidden=true;
+  nowMs += 5 * 60 * 1000;intervalFn();
+  ok(calls.length===1,"no refresh when hidden");
+  env.document.hidden=false;
   mode = "no-daily";
   nowMs += 4 * 60 * 1000;
   intervalFn();

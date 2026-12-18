@@ -72,21 +72,30 @@
     } catch (x) {}
   }
 
-  function startPoll() {
-    if (rafId) cancelAnimationFrame(rafId);
-    clearInterval(hbTimer);
+  function startRaf() {
+    if (rafId || mode !== "api" || lastState !== 1) return;
     function frame() {
-      if (mode !== "api") return;
-      if (lastState === 1) emitTick(false);
+      rafId = null;
+      if (mode !== "api" || lastState !== 1) return;
+      emitTick(false);
       rafId = requestAnimationFrame(frame);
     }
     rafId = requestAnimationFrame(frame);
+  }
+  function stopRaf() {
+    if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+  }
+  function startPoll() {
+    stopRaf();
+    clearInterval(hbTimer);
+    startRaf();
     // Heartbeat fallback when tab/rAF is throttled or player is paused/buffering
     hbTimer = setInterval(function () { emitTick(false); }, 150);
   }
 
   function startFallback() {
     if (mode !== "init") return;
+    clearTimeout(apiGuard);
     mode = "raw";
     var mount = document.getElementById("ytMount");
     mount.innerHTML = "";
@@ -148,8 +157,8 @@
             toTV({ event: "snk-wrap-ready", api: true });
             toTV({ event: "onReady" });
             if (wantMute) { try { player.mute(); } catch (x) {} }
-            flushCmds();
             try { player.playVideo(); } catch (x) {}
+            flushCmds();
             startPoll();
           },
           onStateChange: function (ev) {
@@ -158,6 +167,7 @@
             try { t = player.getCurrentTime() || 0; dur = player.getDuration() || 0; } catch (x) {}
             var now = Date.now();
             lastState = st; lastT = t; lastSentAt = now;
+            if (st === 1) startRaf(); else stopRaf();
             toTV({ event: "snk-tick", t: t, dur: dur, state: st, wall: now, edge: true });
             toTV({ event: "onStateChange", info: st });
           },
@@ -166,7 +176,6 @@
           }
         }
       });
-      toTV({ event: "snk-wrap-ready", api: true });
     } catch (x) {
       mode = "init";
       startFallback();

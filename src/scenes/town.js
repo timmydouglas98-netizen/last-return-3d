@@ -34,6 +34,18 @@ if(id==='ceiling')for(let n=0;n<256;n+=128){rect(n,0,3,256,'#15162288');rect(0,n
 if(id==='carpet')for(let n=0;n<190;n++){C.save();C.translate(rand()*256,rand()*256);C.rotate(rand()*6);rect(0,0,9,2,['#876754','#456087','#775773'][n%3]);C.restore()}
 if(id==='tree'){C.clearRect(0,0,256,256);rect(125,40,7,216,'#0b0c13');for(let n=0;n<360;n++){let y=rand()*228;C.fillStyle=n%2?'#433c57':'#383756';C.beginPath();C.moveTo(128,y-18);C.lineTo(128+(rand()-.5)*y*1.12,y+32);C.lineTo(128,y+20);C.fill()}}
 if(id==='sky'){let grad=C.createLinearGradient(0,0,0,256);grad.addColorStop(0,'#514b97');grad.addColorStop(.67,'#e18495');grad.addColorStop(1,'#ffdd89');rect(0,0,256,256,grad)}
+// Painted mortar repairs, softened drip marks and salt bleaching.
+if(!scene&&id==='brick'){
+ for(let j=0;j<16;j++)for(let k=-1;k<6;k++){
+  let x=k*51+(j%2)*25,y=j*16,s=(j*19+k*37+94)%13
+  rect(x,y,50,15,s<3?'#dd997139':s===8?'#39213177':'#95484019')
+  rect(x,y+13,50,2,'#22152759')
+  for(let q=0;q<s;q++)rect(x+(11*q+j*9)%42,y+(q*7+j)%13,2+q%7,1,'#efb59125')
+ }
+}
+if(!scene&&id==='road')for(let i=0;i<118;i++){
+ rect((i*43)%256,(i*31)%256,9+i%38,1+i%3,i%5?'#211e2e26':'#aca6b52f')
+}
 // Scars follow the material, so they stay put when the camera moves.
 if(!scene){
  if(id==='brick'||id==='roof'||id==='wood'){
@@ -137,6 +149,19 @@ function materials(){
    if(i===1||i===4)shape(hair,[12,2,89,1,63,16,22,29,32,18,5,33])
    if(i===2)shape(hair,[0,0,55,0,21,20,10,65,0,81])
  })
+ if(!scene){
+  // The spare corner beside the trees is unused by the video wall.
+  ;['P E L L   R X','LAUNDRY','LAKE  RD','BUS  06','VACANCY','ICE','LATE FEES','24  HRS'].forEach((word,i)=>{
+   tile('town'+i,1792+i%2*128,Math.floor(i/2)*64,128,64,()=>{
+    C.scale(128/244,64/37)
+    rect(0,0,244,37,['#684932','#3a777a','#235047','#d8b267','#511932','#a6c4cf','#754039','#253546'][i])
+    for(let y of [2,34])rect(3,y,238,1,'#ffe5ae88')
+    C.textAlign='center';C.fillStyle=i===3||i===5?'#23232f':'#ffe3aa'
+    C.font='bold 27px "LR Dot", monospace';C.fillText(word,122,28,216)
+    for(let j=1;j<90;j++)rect(j*59%243,j*41%36,j%15,1,'#40223455')
+   })
+  })
+ }
  ;['LAKEVIEW','KPLK 1340','COURIER','MOTEL','PIE  $2','VIDEO  CLUB'].forEach((name,i)=>tile('print'+i,1024+i%3*320,256+Math.floor(i/3)*100,320,96,()=>{
   rect(0,0,320,96,i===2?'#d4c6a9':'#3f3030')
   C.fillStyle=i===2?'#312824':'#ffde99';C.font='bold 52px Georgia';C.textAlign='center';C.fillText(name,160,66,300)
@@ -158,12 +183,28 @@ function signs(){
   ['STAFF PICKS','#efe6cf','#24403a','48px '+DOT,2],
   ['VHS  ·  $3.50','#f2b25c','#1b1512','48px '+DOT,2],
   ['BE KIND  REWIND','#1f2a44','#e8c36a','48px '+DOT,0]];
- labels.forEach(([txt,fg,bg,font,blur],i)=>tile('s'+i,i%4*512,512+Math.floor(i/4)*96,512,96,()=>{rect(0,0,512,96,bg);C.font=font;C.textAlign='center';C.textBaseline='middle';C.fillStyle=fg;C.shadowColor=fg;C.shadowBlur=blur;C.fillText(txt,256,52,484);C.shadowBlur=0}))
+ labels.forEach(([txt,fg,bg,font,blur],i)=>tile('s'+i,i%4*512,512+Math.floor(i/4)*96,512,96,()=>{rect(0,0,512,96,bg);
+ if(i<3){
+  for(let y of [3,7,89,93])rect(5,y,502,1,'#e7c290bb')
+  for(let x of [10,500])for(let y of [12,82])rect(x,y,3,3,'#f0ce99')
+  for(let j=0;j<90;j++)rect(j*67%512,0,1,4+j%16,'#32172850')
+ }
+ C.font=font;C.textAlign='center';C.textBaseline='middle';C.fillStyle=fg;C.shadowColor=fg;C.shadowBlur=blur;C.fillText(txt,256,52,i<3?464:484);C.shadowBlur=0}))
 }
 function cover(i,img){tile('m'+i,i%16*128,816+Math.floor(i/16)*192,128,192,()=>{if(img)C.drawImage(img,0,0,128,192);else{rect(0,0,128,192,'#222842');C.fillStyle='white';C.font='24px "LR Dot", monospace';C.fillText('VIDEO',4,88,120)}})}
-let mesh=[],groups=[],lights=[],halos=[],dynHalos=[];
+let mesh=[],groups=[],lights=[],halos=[],dynHalos=[],staticMode=true,disposed=false;
 const white=[1,1,1],navy=[.095,.27,.29],iron=[.086,.084,.106],amber=[1,.65,.3],warm=[1,.87,.66],red=[1,.13,.055];
-function mul(a,k){return a.map(x=>x*k)}
+let vertices=new Float32Array(163800),used=0,overflow=false;
+function putV(x,y,z,cr,cg,cb,lr,lg,lb,u,v,t0,t1,t2,t3){
+ if(staticMode){mesh.push(x,y,z,cr,cg,cb,lr,lg,lb,u,v,t0,t1,t2,t3);return}
+ if(used+15>vertices.length){overflow=true;return}
+ vertices[used++]=x;vertices[used++]=y;vertices[used++]=z;
+ vertices[used++]=cr;vertices[used++]=cg;vertices[used++]=cb;
+ vertices[used++]=lr;vertices[used++]=lg;vertices[used++]=lb;
+ vertices[used++]=u;vertices[used++]=v;
+ vertices[used++]=t0;vertices[used++]=t1;vertices[used++]=t2;vertices[used++]=t3;
+}
+function mul(a,k){return [a[0]*k,a[1]*k,a[2]*k]}
 function shade(x,y,z,c){
  let base=z<0&&x>-11.5&&x<1.5?[.67,.56,.51]:[.57,.48,.57],s=[0,0,0];
  for(let l of lights){let d=((x-l[0])**2+(y-l[1])**2+(z-l[2])**2)/l[3];if(d<1){let a=(1-d)**2;for(let j=0;j<3;j++)s[j]+=a*l[4][j]}}
@@ -178,15 +219,32 @@ function shade(x,y,z,c){
   let shadows=scene===1?[[-3.85,-3,2,.85],[-.52,-4.42,2,.81],[3.52,-2.21,2.6,1.27],[-1.2,-.2,1.4,.8]]:[[-3.65,-2.21,2.6,1.27],[3.64,-.32,1.9,1.2],[-3.18,-.85,2,.68]]
   for(let [u,v,w,h] of shadows){let k=1-.78*Math.exp(-((x-u)**2/w**2+(z-v)**2/h**2));s=mul(s,k);base=mul(base,k)}
  }
- if(!scene&&y<.02&&z<0){let dx=Math.min(...[-9,-5,-1].map(a=>Math.abs(a-x)));if(dx<1.75){let k=1-.65*Math.exp(-Math.pow((z+5)/.7,2))-.45*Math.exp(-Math.pow((z+11.6)/.7,2));s=mul(s,k);base=mul(base,k)}}
+ if(!scene&&y<.02&&z>=0&&z<1.77){
+  let fall=.56+.44*Math.min(1,z*1.4)
+  for(let u of [-11,-2.2,1,3,10,12.95])fall*=1-.7*Math.exp(-((x-u)**2+(z-.86)**2)*2.6)
+  s=mul(s,fall);base=mul(base,fall)
+ }
+ if(!scene&&y<.02&&z<0){let dx=Math.min(Math.abs(-9-x),Math.abs(-5-x),Math.abs(-1-x));if(dx<1.75){let k=1-.65*Math.exp(-Math.pow((z+5)/.7,2))-.45*Math.exp(-Math.pow((z+11.6)/.7,2));s=mul(s,k);base=mul(base,k)}}
  if(c[0]<0)return [c,[0,0,0]];
- return [c.map((v,i)=>v*base[i]),c.map((v,i)=>v*s[i])]
+ return [[c[0]*base[0],c[1]*base[1],c[2]*base[2]],[c[0]*s[0],c[1]*s[1],c[2]*s[2]]]
 }
 function lit(x,y,z,r,c,glow){lights.push([x,y,z,r*r,c]);if(glow)halos.push([x,y,z,glow,typeof c==='string'?c:c.map(v=>Math.max(0,Math.min(1,v))*255|0).join(',')])}
+function quadPt(a,b,d,nx,ny,c,u,v,grid,t0,t1,t2,t3,i,j){
+ let f=i/nx,h=j/ny,x=a[0]+b[0]*f+d[0]*h,y=a[1]+b[1]*f+d[1]*h,z=a[2]+b[2]*f+d[2]*h;
+ if(grid){let k=shade(x,y,z,c);putV(x,y,z,k[0][0],k[0][1],k[0][2],k[1][0],k[1][1],k[1][2],f*u,h*v,t0,t1,t2,t3)}
+ else putV(x,y,z,c[0],c[1],c[2],0,0,0,f*u,h*v,t0,t1,t2,t3)
+}
 function quad(a,b,d,tex,c=white,u=1,v=1,grid=0){
- let tile=textures[tex],nx=grid?Math.ceil(Math.hypot(...b)/grid):1,ny=grid?Math.ceil(Math.hypot(...d)/grid):1;
- function point(i,j){let f=i/nx,h=j/ny,x=a[0]+b[0]*f+d[0]*h,y=a[1]+b[1]*f+d[1]*h,z=a[2]+b[2]*f+d[2]*h;let k=grid?shade(x,y,z,c):[c,[0,0,0]];mesh.push(x,y,z,...k[0],...k[1],f*u,h*v,...tile)}
- for(let i=0;i<nx;i++)for(let j=0;j<ny;j++){point(i,j);point(i+1,j);point(i+1,j+1);point(i,j);point(i+1,j+1);point(i,j+1)}
+ let tile=textures[tex],t0=tile[0],t1=tile[1],t2=tile[2],t3=tile[3];
+ let nx=grid?Math.ceil(Math.hypot(b[0],b[1],b[2])/grid):1,ny=grid?Math.ceil(Math.hypot(d[0],d[1],d[2])/grid):1;
+ for(let i=0;i<nx;i++)for(let j=0;j<ny;j++){
+  quadPt(a,b,d,nx,ny,c,u,v,grid,t0,t1,t2,t3,i,j);
+  quadPt(a,b,d,nx,ny,c,u,v,grid,t0,t1,t2,t3,i+1,j);
+  quadPt(a,b,d,nx,ny,c,u,v,grid,t0,t1,t2,t3,i+1,j+1);
+  quadPt(a,b,d,nx,ny,c,u,v,grid,t0,t1,t2,t3,i,j);
+  quadPt(a,b,d,nx,ny,c,u,v,grid,t0,t1,t2,t3,i+1,j+1);
+  quadPt(a,b,d,nx,ny,c,u,v,grid,t0,t1,t2,t3,i,j+1);
+ }
 }
 function face(x,y,z,w,h,t,c=white,g=0,u=1,v=1){quad([x-w/2,y+h/2,z],[w,0,0],[0,-h,0],t,c,u,v,g)}
 function side(x,y,z,w,h,t,c=white,g=0,u=1,v=1){quad([x,y+h/2,z-w/2],[0,0,w],[0,-h,0],t,c,u,v,g)}
@@ -306,7 +364,9 @@ const season=world&&world.season?world.season():'autumn'
 const winter=season==='winter',leaf=season==='autumn'?[.89,.44,.19]:season==='spring'?[.64,.79,.44]:[.29,.55,.36]
 let decorations='auto'
 try{decorations=JSON.parse(localStorage.getItem('fnv-prefs')||'{}').deco||'auto'}catch(e){}
-const festive=decorations==='holiday'||(decorations==='auto'&&new Date().getMonth()===11)
+const festive=decorations==='holiday'||(decorations==='auto'&&winter&&new Date().getMonth()===11)
+const traces=world&&world.traces?world.traces():{wet:false,snow:false,week:0}
+
 const frost=[.79,.81,.89],pine=[.15,.28,.28],tin=[.27,.36,.38]
 function trees(){
  // Outside, two transparent foliage tiles occupy the portrait slots.
@@ -455,6 +515,100 @@ function lakeside(){
  }
  for(let i=0;i<55;i++)floor(rand()*28-14,.011,rand()*17-15,.33+rand()*1.63,.034,'white',[.36,.44,.54])
 }
+// Maple Lane, seen from the wash house, service lane and corner.
+function maple(){
+ horizon()
+ for(let s of [-1,1])side(s*44,19,0,90,54,'sky',[-2,-2,-2])
+ lit(-4,2.2,-1,6,[.45,.9,.79]);lit(5,3,-1,6,[1.64,.72,.35]);lit(16,4,0,8,[1.32,.74,.31])
+ floor(5,-.1,-4,55,33,'road',white,1,18,11)
+ for(let j=0;j<25;j++)grove(-15+j*1.67,0,-19-j%4,6+rand()*6,1)
+ for(let j=0;j<6;j++){
+  let x=11+j*4.86,z=-7-j%2*3
+  box(x,1.97,z,4.3,4,4,j%2?tin:wood,'wood')
+  for(let s of [-1,1]){
+   quad([x,5.61,z+2.4],[s*2.5,-1.74,0],[0,0,-4.8],'roof',winter?frost:iron)
+   quad([x,5.61,z+2.4],[s*2.5,-1.74,0],[0,-.17,0],'white',warm)
+   for(let i=0;i<12;i++)face(x+s*(.09+i*.18),3.97+(12-i)*.065,z+2.02,.184,(12-i)*.13,'wood',tin)
+   face(x+s*1.32,1.87,z+2.03,.98,1.33,'flat',j%3||s>0?E(warm):navy)
+   face(x+s*1.32,1.87,z+2.055,.043,1.38,'white',iron)
+  }
+  box(x,.97,z+2.05,.93,2,.16,navy)
+  face(x,1.54,z+2.14,.6,.52,'flat',E(peach))
+  floor(x,-.05,z+4,1.54,4,'concrete',tin)
+  if(winter)floor(x+2.35,-.06,z+4,3.1,3.1,'white',frost)
+  grove(x+2.32,0,z+2.6,5+j%3,1)
+ }
+ for(let x of [16,25]){
+  box(x,3.14,0,.155,6.48,.155,iron)
+  box(x-.51,6.34,0,1.16,.13,.34,iron)
+  box(x-.91,6.228,0,.44,.09,.29,E(warm));glow(x-.91,6.16,0,2.45)
+ }
+ for(let j=0;j<48;j++)if(j%11>1)box(10+j*.44,.46,-2.12,.36,1.06,.08,j%3?tin:wood)
+ for(let y of [.35,.76])box(20.42,y,-2,21,.1,.09,iron)
+ box(-4,2,-4.7,9,4,5,white,'brick')
+ face(-4,1.53,-2.185,8.65,2.7,'white',E([.36,.49,.47]))
+ face(-4,3.44,-2.17,8.51,.83,'town1',E(white))
+ box(-4,2.92,-1.77,9,.14,.92,tin)
+ for(let i=0;i<6;i++){
+  let x=-7.46+i*1.18
+  box(x,1,-1.63,1.14,1.83,.76,E([.53,.68,.58]))
+  face(x,1.61,-1.235,1.06,.26,'white',navy)
+  face(x-.52,.99,-1.243,.028,1.78,'white',iron)
+  face(x,.256,-1.246,1.07,.082,'white',tin)
+  face(x,1.786,-1.24,1.09,.026,'white',warm)
+  for(let k=0;k<3;k++)face(x+.129+k*.101,1.59,-1.217,.061,.055,'white',k?tin:E(honey))
+  face(x-.28,1.61,-1.22,.28,.056,'white',E(mint))
+  for(let r of [.46,.39,.33])ball(x,.86,r===.46?-1.23:r===.39?-1.196:-1.154,r,r,.035,r===.46?iron:r===.39?tin:navy,8)
+  box(x,2.575,-1.9,.96,.064,.18,E([.73,1,.94]))
+ }
+ for(let i=0;i<11;i++){
+  let x=-8.63+i*.87
+  box(x,3.968,-2.22,.844,.09,.36,winter?frost:tin)
+  face(x,2.84,-1.27,.73,.059,'white',wood)
+ }
+ for(let i=0;i<5;i++)box(-8.21+i*2.09,1.4,-.62,.078,3,.107,iron)
+ box(-4,.17,-.62,8.56,.39,.24,tin)
+ box(.13,1.38,-.796,1.12,2.8,.209,tin)
+ face(.13,1.58,-.677,.89,1.92,'flat',E([.64,.98,.89]))
+ box(.41,1.28,-.627,.07,.48,.08,iron)
+ for(let i=0;i<9;i++)floor(-4.27+i*.23,-.087,1,.86,.042,'white',E([.27,.37,.36]))
+ face(-1,2.23,-.53,1.64,.37,'town7',E(warm))
+ glow(-4,2.46,-.78,2,'154,239,201')
+ // Steam plant and loading dock beside the laundry.
+ box(5,2.76,-5,7.4,5.66,5,white,'brick')
+ for(let x of [2.6,5,7.4]){
+  face(x,4,-2.46,1.62,1.73,'flat',x===5?iron:E(warm))
+  for(let j=0;j<5;j++)face(x,3.38+j*.29,-2.39,1.62,.055,'white',iron)
+ }
+ box(5,1.21,-2.42,2.18,2.5,.32,navy)
+ box(5,2.82,-1.91,3.54,.18,1.64,tin)
+ box(5,2.61,-2,.66,.16,.15,E(honey));glow(5,2.52,-1.9,1.67)
+ for(let j=0;j<7;j++)box(7.4,.21+j*.382,-1.63,1.1,.36,1,wood,'wood')
+ for(let j=0;j<3;j++)box(2.25+j*.37,2.87,-2.27,.19,6,.211,tin)
+ box(3,.53,-.54,1.95,1.18,1.42,navy);box(3,1.15,-.54,2.07,.13,1.56,iron)
+ for(let j=0;j<10;j++)floor(5.6+.084*j,-.079,.24,.052,.81,'white',iron)
+}
+function wash(t,view,low){
+ if(view===9){
+  for(let i=0;i<3;i++)dynHalos.push([-6.8+2.36*i,2.59,-1.18,1.15,'159,232,195',.19,1.82,.58])
+ }
+ if(view===9)for(let j of [0,2,3,5]){
+  let x=-7.46+j*1.18,a=Math.floor(t*7)*.22+j*2
+  for(let i=0;i<7;i++){
+   let b=a+i*.66
+   face(x+Math.sin(b)*.2,.86+Math.cos(b)*.19,-1.1,.151,.159,'white',E(mul([peach,tin,wine,frost][i%4],.53)))
+  }
+ }
+ if(view===10)for(let j=0;j<(low?3:8);j++){
+  let f=(j/(low?3:8)+t*.22)%1
+  dynHalos.push([6+Math.sin(j+t*.55)*f*.35,1.8*f,.24,.21+.51*f,'244,221,190',.38*(1-f),1,1.8])
+ }
+ if(view===11){
+  face(14.54,1.87,-7.96,.92,1.26,'flat',E([.47,.55+.11*Math.sin(Math.floor(t*4)),.96]))
+  if(t%80<8)dynHalos.push([10+(t%80)*2.3,.64,1,2.1,'255,223,155',.39,2.2,.48])
+ }
+}
+
 function waterLight(t,low){
  for(let i of [-5,-4,-2,-1,1,2,3,5])for(let j=0;j<(low?6:15);j++){
   let wave=Math.sin(j*9+i*4+t*1.37),z=-17+j*1.21+.31*wave
@@ -463,6 +617,7 @@ function waterLight(t,low){
  for(let j=0;j<8;j++)floor(-.69+j*.047,.026,-3.45+j*.46,.19+.13*Math.cos(t*2+j*4),.06,'white',E(amber))
 }
 // Street events use wall time. Opening a shop never restarts a performance.
+function nightAir(d){return winter&&d.getMinutes()%15<3}
 function shift(d){
  let h=d.getHours(),minute=h*60+d.getMinutes(),s=minute*60+d.getSeconds()+d.getMilliseconds()/1000
  let weekend=d.getDay()===5||d.getDay()===6
@@ -489,6 +644,35 @@ function serviceCar(x,z,bus,taxi){
  }
  dynHalos.push([x+w*.5,.45,z+.84,2.4,'255,220,159',.31,1.64,.42])
 }
+// Simple blocking in seconds, measured from the local clock. Pause at the
+// destination, then turn back along the route. No path finding between shots.
+function neighbour(sec,start,end,z,coat,hat,job,base=0){
+ let travel=Math.abs(end-start)/.84,pause=job===1?21:job===3?9:14
+ if(sec<0||sec>=2*travel+pause)return
+ let dir=(end>start?1:-1)*(sec>travel+pause?-1:1)
+ let dist=Math.min(sec,travel,2*travel+pause-sec),x=start+(end-start)*dist/travel
+ let moving=dist<travel,stride=moving?Math.sin(Math.floor(sec*8)*.61):0,reach=moving?0:Math.sin(sec*1.6)*.075
+ let y=base+Math.abs(stride)*.045,skin=job===3?[.67,.41,.32]:peach
+ floor(x,base+.022,z,.66,.32,'white',[.094,.094,.126])
+ for(let s of [-1,1]){
+  let u=.218*s*stride,foot=x+u
+  limb([x,y+.84,z+s*.095],[foot,base+.09,z+s*.11],.081,navy)
+  box(foot+.043*dir,base+.061,z+s*.11,.244,.11,.15,iron)
+  let hand=[x-u+.084*dir,y+(moving?.89:1.13+reach),z+s*.21]
+  limb([x,y+1.38,z+s*.2],hand,.089,coat)
+  ball(...hand,.068,.066,.065,skin,4)
+  if(s>0&&job!==2)box(hand[0],hand[1]-.101,hand[2],job===1?.41:.214,.204,.126,job===3?honey:warm)
+ }
+ suit(x,y+1.42,z,[[-.69,.25,.198],[-.27,.2,.18],[0,.23,.17],[.076,.08,.09]],coat,dir*1.42,0)
+ ball(x,y+1.616,z,.145,.156,.13,skin,5)
+ ball(x-dir*.027,y+1.715,z,.177,.11,.16,hat,5)
+ box(x+dir*.1,y+1.689,z,.234,.031,.27,hat)
+ face(x+dir*.086,y+1.621,z+.124,.035,.025,'white',iron)
+ box(x,y+1.455,z,.327,.094,.364,hat)
+ if(job===1)box(x-dir*.226,y+1.141,z,.164,.453,.39,wine)
+ if(!moving&&job===2)box(x+.22*dir,y+1.23,z+.21,.09,.21,.09,E(peach))
+}
+
 function localLife(t,now,low){
  let q=shift(now),night=curMode==='night'
  // Weekend late shows get a second bus and a longer taxi stop.
@@ -497,6 +681,23 @@ function localLife(t,now,low){
  if(q.van>=0&&q.van<165)serviceCar(4.2-Math.max(0,12-q.van)*2+Math.max(0,q.van-153)*1.5,4.18,false,false)
  let stay=q.weekend?390:150
  if(q.taxi>=0&&q.taxi<stay)serviceCar(6.78-Math.max(0,11-q.taxi)*2+Math.max(0,q.taxi-stay+11)*1.6,4.87,false,true)
+ // Jo returns a tape after school. Nell stops for a drink on her
+ // way to the night shift. The Friday regular arrives in time for a set.
+ let seconds=q.minute*60+now.getSeconds()+now.getMilliseconds()/1000
+ if(curWx!=='storm'){
+  if(now.getDay()%6!==0)neighbour(seconds-56520,-16,-8.9,1.31,honey,wine,1)
+  neighbour(seconds-77940,16,10.8,1.36,[.24,.47,.61],navy,2)
+  if(q.weekend)neighbour(seconds-70800,16,7,1.38,wine,peach,3)
+  if(q.van>=12&&q.van<80)neighbour(q.van-12,4.2,-5,1.38,tin,amber,1)
+ }
+ if(q.taxi>=11&&q.taxi<stay-11){
+  ball(7.56,1.39,5.672,.135,.145,.09,peach,5)
+  box(7.55,1.517,5.682,.32,.085,.17,navy)
+ }
+ if(!low&&q.h>=9&&q.h<23&&!(world&&world.odd&&world.odd('away',now))){
+  let run=seconds%106,px=-6.94+Math.max(0,Math.min(1,(run-34)/6,(91-run)/6))*3.3
+  person(px,0,-2.07,Math.floor(t*7)/7,mint,wood,q.h<17?1:0)
+ }
  let a=q.customer
  if(a<25&&q.h>=9&&q.h<=22&&curWx!=='storm'){
   let x=-5+a*.895,z=1.46,bob=.035*Math.abs(Math.sin(a*4.6)),coat=winter?wine:mint
@@ -520,7 +721,75 @@ function localLife(t,now,low){
   for(let i=0;i<15;i++)dynHalos.push([Math.sin(i*36)*11+Math.sin(i+t*.76),1.2+.71*Math.cos(t+i),3,.12,'241,229,117',.5+.46*Math.sin(i+t)])
  }
 }
+function mainStreet(){
+ // A boarded pharmacy transom, worn brass and the old enamel street blade.
+ face(-5,4.87,-.12,2.65,.274,'town0',[.72,.64,.55])
+ for(let s of [-1,1]){
+  let x=-5+3.27*s
+  for(let i=0;i<6;i++)face(x,4.81+i*.076,-.18,.6,.052,'white',i%2?iron:tin)
+  box(-5+5.12*s,3.66,.695,.057,1.07,.034,honey)
+ }
+ // A high timber pole, ceramic insulators and slack service lines.
+ box(-12.85,4.31,2.13,.23,8.9,.24,[.48,.37,.33],'wood')
+ box(-12.85,8.11,2.13,2.85,.135,.19,wood)
+ for(let i=-1;i<2;i++){
+  let x=-12.83+i*1.13,y=8.24+.23*i
+  box(x,8.23,2.13,.139,.32,.153,tin)
+  for(let j=0;j<18;j++){
+   let h=n=>y-1.47*Math.sin(n*Math.PI/18)+n*.085
+   quad([x+j*1.85,h(j),2.13+i*.22],[1.85,h(j+1)-h(j),0],[0,-.035,0],'white',iron)
+  }
+ }
+ face(-12.39,3.26,2.3,1.88,.37,'town2',E([.76,.78,.72]))
+ for(let i=0;i<4;i++)face(-12.85,1+i*.19,2.26,.2,.14,'white',i%2?iron:honey)
+ // Glazed entry and canopy trim. Rounded highlights link the two painted signs.
+ for(let y of [3.17,4.17])box(-5,y,.69,10.34,.032,.041,honey)
+ for(let x of [-10.08,.08])for(let i=0;i<5;i++)face(x,3.31+i*.174,.712,.046,.046,'white',E(warm))
+ for(let x of [3.1,10.88]){
+  box(x,3.43,.13,.24,1.05,.22,wine)
+  face(x,3.48,.26,.115,.68,'white',E(peach));glow(x,3.45,.35,.83,'255,135,68')
+ }
+ for(let i=0;i<27;i++)face(3.1+i*.294,2.4,.864,.055,.04,'white',E(honey))
+ // A TV seen through the shop window, counter and a pile of returns.
+ box(-3.31,.56,-1.24,1.59,1.11,.62,wood)
+ box(-3.62,1.42,-1.17,.78,.63,.65,iron)
+ for(let i=0;i<4;i++)box(-2.99,1.14+i*.078,-1.11,.32,.071,.23,i%2?wine:navy)
+ for(let i=0;i<7;i++)face(-3.33,1.42+i*.025,-.839,.1,.011,'white',tin)
+ for(let i=0;i<12;i++){
+  let x=-10.8+i*.96
+  face(x,2.215,.075,.82,.033,'white',E([.69,.94,.81]))
+ }
+ // Rust at the kerb and sloping drain cover.
+ for(let i=0;i<12;i++)floor(1.62+i*.079,-.093,1.98,.046,.36,'white',iron)
+ for(let i=0;i<6;i++)for(let s of [-1,1]){
+  let x=-8.95+3.58*i+s*1.28
+  floor(x,-.103,4.1,.061,3.72,'white',[.49,.42,.31])
+  floor(x,-.101,6,.35,.065,'white',[.56,.47,.32])
+ }
+ for(let i=0;i<58;i++){
+  let x=(i*73%161)*.17-13.56
+  floor(x,-.088,1.86+i%4*.048,.28+i%3*.1,.11,'white',winter||traces.snow?[.52,.5,.51]:[.21,.17,.2])
+ }
+ if(winter||traces.snow)for(let i=0;i<28;i++){
+  let x=-13+i*.97,h=.08+.085*(1+Math.cos(i*1.7))
+  if(Math.abs(x+5)<1.6||Math.abs(x-7)<1.1)continue
+  quad([x,-.07,2.34],[.96,0,0],[.09,h,-.51],'concrete',frost,1,.35,.4)
+ }
+ // Room six faces the shop from across the road, behind the street camera.
+ for(let i=0;i<8;i++)for(let s of [-1,1])
+  box(4.04+s*(.624+.05*i),4.17,18.36+.048*(i%2),.056,1.52,.062,i%2?wine:wood)
+ for(let y of [3.77,4.68])box(4.04,y,18.38,1.93,.055,.149,wood)
+ box(4.18,4.2,18.38,.033,1.3,.049,iron)
+ // Bus shelter across the road, behind the main camera.
+ for(let x of [-6.6,-2.3])box(x,1.35,18.9,.11,2.88,.11,navy)
+ box(-5.74,1.38,17.58,.074,2.86,.08,navy)
+ box(-4.45,2.84,18.6,4.93,.14,2.21,navy)
+ face(-5.46,1.87,17.64,.742,.208,'town3',E(warm))
+ box(-4.38,.48,19.22,3.3,.15,.52,wood)
+ for(let x of [-5.6,-3.17])box(x,.2,19.22,.1,.47,.45,iron)
+}
 function dressStreet(){
+ mainStreet()
  // View back through the shop front. The lake occupies the gap opposite.
  floor(-5,.019,-2.62,12.8,5.16,'wood',warm,.72,7,4)
  floor(-5,3.36,-2,12.8,5,'concrete',warm,.66,6,3)
@@ -551,6 +820,11 @@ function dressStreet(){
  }
 }
 function street(){
+ for(let x of racks)for(let z of [-2.5,-7.6,-10.4])lit(x,2.94,z,4.7,[1.02,1.02,1]);
+ lit(-5,1.6,.22,4,[.78,1.04,.88]);lit(-9,1,.3,3,[.64,.61,.37]);lit(-2,1,.3,3,[.54,.61,.82]);lit(7,2.7,.42,4.5,[1.55,.47,.12],.74);if(district.lamp)lit(10.8,5.8,3,8,[1.4,.81,.27],1.45);lit(3.4,2.3,.4,3,amber,.57);lit(-10.9,3,1,4,amber,.63);
+ for(let x of [-10,-7,-4,-1])lit(x,3.5,.46,2.8,[.23,.49,.53],.66);
+ lit(4.5,1.27,.82,3.65,[1.12,.51,.24]);lit(9.46,1.35,.81,3.7,[1.18,.58,.22])
+ lit(-3.7,1.63,-.71,2.1,[.27,.48,.85]);lit(1.95,4.58,-1,4.24,[.29,.38,.46])
  dressStreet()
  // The old motel beyond the access lane, the store noticeboard and a fabric awning.
  box(1.96,4.2,-8,.16,8.4,.14,wood)
@@ -574,9 +848,6 @@ function street(){
   for(let j=0;j<6;j++)box(x,j*.11,3.2,.38-.05*j,.11,.38-.05*j,j===3?warm:[1,.27,.07])
  }
 
- for(let x of racks)for(let z of [-2.5,-7.6,-10.4])lit(x,2.94,z,4.7,[1.02,1.02,1]);
- lit(-5,1.6,.22,4,[.92,.85,.57]);lit(-9,1,.3,3,[.64,.61,.37]);lit(-2,1,.3,3,[.54,.61,.82]);lit(7,2.7,.42,4.5,[1.55,.47,.12],.74);if(district.lamp)lit(10.8,5.8,3,8,[1.4,.81,.27],1.45);lit(3.4,2.3,.4,3,amber,.57);lit(-10.9,3,1,4,amber,.63);
- for(let x of [-10,-7,-4,-1])lit(x,3.5,.46,2.8,[.25,.36,.8],.85);
  // Only the pools of light beside the pavement need closely spaced samples.
  floor(0,-.12,4.5,36,12,'road',white,.62,11,4)
  floor(0,-.12,18,36,15,'road',white,2.6,11,5)
@@ -614,7 +885,7 @@ function street(){
  face(-5,2.69,0,1.8,.7,'roof');
  quad([-11.7,4.55,-.34],[13.4,0,0],[0,-1.67,1.04],'roof',white,.0+7,1,.45);
  box(-5,3.67,.55,10.3,1.03,.24,navy);face(-5,3.68,.68,10.22,.92,'s0',E([1.1,1.1,1.1]));
- for(let [x,k] of [[-10.45,0],[-7.92,1],[-2.66,6],[-.45,7]])face(x,1.37,.085,.83,1.18,'m'+k,E([.79,.76,.68]));
+ for(let [x,k] of [[-10.45,traces.week%6],[-7.92,(traces.week+1)%6],[-2.66,6],[-.45,7]])face(x,1.37,.085,.83,1.18,'m'+k,E([.79,.76,.68]));
  face(7,3.28,0,9,6.56,'brick',white,.45,4,4);for(let x of [2.5,11.5])side(x,3.28,-5,10,6.56,'brick',white,1,5,4);
  for(let x of [4,7,10]){box(x,5.15,.06,1.45,1.77,.16,iron);box(x,5.15,.17,.07,1.55,.06,iron);box(x,5.15,.17,1.33,.069,.06,iron)}
  box(7,6.51,0,9.24,.24,.4,iron);face(7,3.76,.07,6,.82,'s1',E(white));face(7,3,.07,5.7,.68,'s2',E(white));
@@ -648,7 +919,13 @@ function street(){
 
  for(let x of [-9.82,-8.18]){for(let z of [2.95,5.45])box(x,.17,z,.4,.57,.61,[.036,.03,.044]);box(x,.62,6.05,.34,.19,.08,[.54,.059,.039])}face(-9,.59,6.06,.5,.22,'white',[.62,.56,.41]);
  for(let x of racks)shelf(x,-4,4+racks.indexOf(x))
- face(-5,1.6,-6,13,3.3,'white',E([1,.74,.41]))
+ face(-5,1.6,-6,13,3.3,'white',E([.71,.58,.35]))
+ for(let i=0;i<13;i++){
+  face(-11+i,2.77,-5.97,.985,.44,i%3?'wood':'s3',E([.9,.7,.57]))
+  face(-11+i,2.51,-5.97,.975,.043,'white',E(warm))
+ }
+ for(let i=0;i<6;i++)box(-6.13+i*.37,.74,-5.76,.32,1.46,.52,i%2?navy:tin)
+ for(let i=0;i<4;i++)face(-5,1.94-i*.22,-5.43,1.64,.181,'wood',warm)
  for(let x of [-9,-5,-1]){
   box(x,2.97,-1,2,.1,.25,warm)
   glow(x,2.95,-.8,2.5)
@@ -680,16 +957,27 @@ function street(){
  glow(12.95,2.12,1.2,.55,'95,196,184')
 }
 // E(c): the same colour, marked as glowing on its own (the shader reads a negative colour as emissive)
-const E=c=>c.map(v=>-Math.abs(v)),racks=[-9,-5,-1],wood=[.45,.21,.135],wine=[.43,.11,.17],peach=[1,.61,.4],mint=[.21,.64,.54],honey=[1,.78,.37]
+const E=c=>[-Math.abs(c[0]),-Math.abs(c[1]),-Math.abs(c[2])],racks=[-9,-5,-1],wood=[.45,.21,.135],wine=[.43,.11,.17],peach=[1,.61,.4],mint=[.21,.64,.54],honey=[1,.78,.37]
 function glow(x,y,z,r,c='255,178,78'){halos.push([x,y,z,r,c])}
 // Faceted surfaces, with a warm key light from above and left.
 function ball(x,y,z,w,h,d,c,n=8){
- function pt(a,b){return [x+w*Math.cos(a)*Math.cos(b),y+h*Math.sin(b),z+d*Math.sin(a)*Math.cos(b)]}
- for(let i=0;i<n;i++)for(let j=-2;j<2;j++){
-  let a=i*6.28318/n,b=j*.785398,u=a+6.28318/n,v=b+.785398
-  let k=mul(c,.82+.31*Math.sin(b+.39)-.17*Math.cos(a+.4))
-  let A=pt(a,b),B=pt(u,b),D=pt(u,v),E=pt(a,v)
-  for(let p of [A,B,D,A,E,D])mesh.push(...p,...k,0,0,0,0,0,...textures.white)
+ let wt=textures.white,t0=wt[0],t1=wt[1],t2=wt[2],t3=wt[3],step=6.28318/n;
+ for(let i=0;i<n;i++){
+  let a=i*step,u=a+step,ca=Math.cos(a),sa=Math.sin(a),cu=Math.cos(u),su=Math.sin(u);
+  for(let j=-2;j<2;j++){
+   let b=j*.785398,v=b+.785398,cb=Math.cos(b),sb=Math.sin(b),cv=Math.cos(v),sv=Math.sin(v);
+   let sh=.82+.31*Math.sin(b+.39)-.17*Math.cos(a+.4),cr=c[0]*sh,cg=c[1]*sh,cbl=c[2]*sh;
+   let ax=x+w*ca*cb,ay=y+h*sb,az=z+d*sa*cb;
+   let bx=x+w*cu*cb,by=ay,bz=z+d*su*cb;
+   let dx=x+w*cu*cv,dy=y+h*sv,dz=z+d*su*cv;
+   let ex=x+w*ca*cv,ey=dy,ez=z+d*sa*cv;
+   putV(ax,ay,az,cr,cg,cbl,0,0,0,0,0,t0,t1,t2,t3);
+   putV(bx,by,bz,cr,cg,cbl,0,0,0,0,0,t0,t1,t2,t3);
+   putV(dx,dy,dz,cr,cg,cbl,0,0,0,0,0,t0,t1,t2,t3);
+   putV(ax,ay,az,cr,cg,cbl,0,0,0,0,0,t0,t1,t2,t3);
+   putV(ex,ey,ez,cr,cg,cbl,0,0,0,0,0,t0,t1,t2,t3);
+   putV(dx,dy,dz,cr,cg,cbl,0,0,0,0,0,t0,t1,t2,t3);
+  }
  }
 }
 function plant(x,y,z,s){
@@ -844,16 +1132,21 @@ function suit(x,y,z,rings,color,yaw,tilt,skinMap){
   for(let i=0;i<10;i++){
    let k=(i+1)%10,front=skinMap&&i<4
    let tex=textures[front?skinMap:'white'],shade=(i===0?.79:i===1?.97:i===2?1:.72)*(rings[j][5]||1)
-   let rgb=mul(front?white:color,shade)
-   function vertex(p,u,v){mesh.push(...p,...rgb,0,0,0,u*.999,v*.999,...tex)}
-   let l=i/4,r=k/4,b=rings[j-1][4]||0,t=rings[j][4]||0
-   vertex(prev[i],l,b);vertex(prev[k],r,b);vertex(next[k],r,t)
-   vertex(prev[i],l,b);vertex(next[k],r,t);vertex(next[i],l,t)
+   let rgb=mul(front?white:color,shade),t0=tex[0],t1=tex[1],t2=tex[2],t3=tex[3]
+   let l=i/4*.999,r=k/4*.999,b=(rings[j-1][4]||0)*.999,tt=(rings[j][4]||0)*.999
+   let pi=prev[i],pk=prev[k],nk=next[k],ni=next[i]
+   putV(pi[0],pi[1],pi[2],rgb[0],rgb[1],rgb[2],0,0,0,l,b,t0,t1,t2,t3)
+   putV(pk[0],pk[1],pk[2],rgb[0],rgb[1],rgb[2],0,0,0,r,b,t0,t1,t2,t3)
+   putV(nk[0],nk[1],nk[2],rgb[0],rgb[1],rgb[2],0,0,0,r,tt,t0,t1,t2,t3)
+   putV(pi[0],pi[1],pi[2],rgb[0],rgb[1],rgb[2],0,0,0,l,b,t0,t1,t2,t3)
+   putV(nk[0],nk[1],nk[2],rgb[0],rgb[1],rgb[2],0,0,0,r,tt,t0,t1,t2,t3)
+   putV(ni[0],ni[1],ni[2],rgb[0],rgb[1],rgb[2],0,0,0,l,tt,t0,t1,t2,t3)
   }
   prev=next
  }
 }
 function person(x,y,z,t,c,hair,id){
+ t=Math.floor(t*8)/8
  let gus=id===0,dave=id===1,rhonda=id===2,seated=id>=3
  let phase=(t+id*4.2)%19,task=Math.pow(Math.max(0,Math.sin(phase*.39)),2)
  let glance=Math.min(1,Math.max(0,2-Math.abs(phase-12)))
@@ -925,10 +1218,15 @@ function hale(x,z,ph){
 }
 function animate(t,view,low){
  dynHalos.length=0;
+ let now=new Date();
  let isCalm=typeof document==='object'&&document.documentElement&&document.documentElement.classList&&document.documentElement.classList.contains('calm');
  if(!scene){
+  if(view>=9){wash(t,view,low);return}
   if(view===6){waterLight(t,low);return}
   if(view===2){
+   // The owner makes a round of the gallery every quarter hour.
+   if(now.getHours()>=7&&now.getHours()<22)
+    neighbour((now.getMinutes()%15)*60+now.getSeconds()+now.getMilliseconds()/1000,-12.32,-4.4,-2.68,mint,wood,0,.52)
    // Distant approaching lights follow the curve of Lake Road.
    let phase=t%69
    if(phase<16){
@@ -949,7 +1247,21 @@ function animate(t,view,low){
    }
    return
   }
-  localLife(t,new Date(),low)
+  localLife(t,now,low)
+  let flicker=isCalm?.61:.59+.065*Math.sin(Math.floor(t*3)*.91)+.033*Math.cos(t*11)
+  face(-3.68,1.43,-.836,.556,.433,'white',E([.32,flicker,.76]))
+  if(!low){
+   for(let j=0;j<5;j++)face(-3.68,1.31+j*.053,-.832,.54,.012,'white',E([.29,.43,.53]))
+   dynHalos.push([-3.67,1.36,-.64,1.09,'115,185,255',flicker*.35])
+  }
+  if(now.getHours()>=16||now.getHours()<1){
+   face(7,5.15,.157,1.25,1.54,'flat',E([.37,flicker,.94]))
+   dynHalos.push([7,5.15,.24,1.66,'134,161,244',.34*flicker])
+  }
+  if(!low&&nightAir(now))for(let i=0;i<5;i++){
+   let a=(i/5+t*.39)%1
+   dynHalos.push([-8.52+a*.39,.09+.45*a,6.19+a*.76,.135+.36*a,'195,201,225',.18*(1-a)])
+  }
   // The two chimney pots share a plume. Project through the same camera
   // as the roofs, including the slight change of view while idling.
   for(let i=0;i<(low?4:9);i++){
@@ -958,7 +1270,7 @@ function animate(t,view,low){
     .21+a*.68,'202,194,184',.21*(1-a),1.15,1.36])
   }
   // Short broken strips of reflected light. No reflection render pass.
-  if(/drizzle|rain|storm/.test(curWx)){
+  if(traces.wet||/drizzle|rain|storm/.test(curWx)){
    for(let [x,c] of [[-5,[.51,.28,.21]],[4.43,[.56,.31,.15]],[9.57,[.61,.38,.18]],[10.83,[.25,.41,.37]]]){
     for(let j=0;j<17;j+=low?2:1){
      let z=1.98+j*.324,phase=t*1.43+j*98+x
@@ -975,7 +1287,7 @@ function animate(t,view,low){
   let openBri=!isCalm&&t>1&&(t%17)<.12?.74:1;
   face(-5,2.55,.13,1.49,.39,'s7',E([openBri,openBri,openBri]));
   // Upstairs bar apartment window (x = 10): off during small hours (1am-5am), warmly lit otherwise
-  let hr=new Date().getHours(),smallHours=hr>=1&&hr<5;
+  let hr=now.getHours(),smallHours=hr>=1&&hr<5;
   face(10,5.15,.155,1.25,1.54,'flat',smallHours?[.27,.19,.26]:E([.98,.65,.36]));
   if(hr>=21||hr<6){
    let pulled=hr===21?.3:.574
@@ -983,7 +1295,7 @@ function animate(t,view,low){
   }
   if(!smallHours)dynHalos.push([10,5.15,.26,1.38,'255,178,78']);
   // Payphone cyan halo pulse in ring cadence when WORLD.odd('phone') is active
-  if(typeof WORLD==='object'&&WORLD&&WORLD.odd&&WORLD.odd('phone')){
+  if(typeof WORLD==='object'&&WORLD&&WORLD.odd&&WORLD.odd('phone',now)){
    let rc=t%3.2;
    if(rc<1.2){
     let rg=.5+.5*Math.sin(rc*Math.PI/1.2)*(.75+.25*Math.sin(rc*38));
@@ -993,7 +1305,7 @@ function animate(t,view,low){
   // Passing traffic: rarer at night, 3 muted 90s body colours, every 3rd car reverses direction
   let period=curMode==='night'?42:24,passIdx=Math.floor((t+15)/period),phase=((t+15)%period+period)%period;
   let dir=((passIdx%3)+3)%3===2?-1:1;
-  let service=shift(new Date())
+  let service=shift(now)
   if(phase*6<31&&!(service.h>=7&&service.h<23&&service.bus>=0&&service.bus<18)){
    let x=dir===1?phase*6-15:16-phase*6;
    let body=[mint,[.24,.34,.48],[.46,.22,.24]][((passIdx%3)+3)%3];
@@ -1002,11 +1314,11 @@ function animate(t,view,low){
    floor(x,-.09,7.33,4.28,1.92,'white',[.055,.05,.075])
    box(x,.475,7.3,4.08,.565,1.66,body)
    box(x-.23*dir,1.372,7.32,2.18,.087,1.49,body)
-   let glass=[.075,.105,.154]
+   let glass=[.075,.105,.154],wt=textures.white
    let pane=[[-1.75,.75,8.13],[-1.32,1.35,8.05],[.842,1.35,8.05],[1.42,.75,8.13]]
    for(let i of [0,1,2,2,3,0]){
-    let [u,v,z]=pane[i]
-    mesh.push(x+dir*u,v,z,...glass,0,0,0,0,0,...textures.white)
+    let p=pane[i]
+    putV(x+dir*p[0],p[1],p[2],glass[0],glass[1],glass[2],0,0,0,0,0,wt[0],wt[1],wt[2],wt[3])
    }
    for(let [a,b] of [[-1.75,-1.32],[-1.32,-.9],[-.159,-.159],[1.42,.842]]){
     quad([x+a*dir,.75,8.143],[.068*dir,0,0],[(b-a)*dir,.6,-.08],'white',body)
@@ -1026,12 +1338,17 @@ function animate(t,view,low){
     panel(i*1.894,.602,.262,.147,E(i===1?warm:red))
     panel(i*1.946,.514,.147,.041,E(amber))
    }
+   if(!low&&curMode!=='day'){
+    let reach=x+dir*3.65
+    dynHalos.push([reach,1.09,.88,2.7,'255,228,170',.23,1.5,.53])
+    for(let j=0;j<6;j++)floor(reach+dir*j*.58,-.077,6.52-j*.22,.68,.076,'white',E(mul(warm,.51-j*.055)))
+   }
    let wetBoost=/drizzle|rain|storm/.test(curWx)?1.35:1;
    dynHalos.push([x+dir*3,.08,7.6,2.2,'255,222,156',(curMode==='night'?.34:.2)*wetBoost,1.85,.36]);
    dynHalos.push([x+dir*1.9,.63,8.15,.72,'255,228,164',curMode==='night'?.3:.16,1,.7]);
   }
   // Mr. Hale walks Biscuit left to right along the pavement at the same times every evening (WORLD.walker)
-  let walk=typeof WORLD==='object'&&WORLD&&WORLD.walker?WORLD.walker():-1;
+  let walk=typeof WORLD==='object'&&WORLD&&WORLD.walker?WORLD.walker(now):-1;
   if(walk>=0){let wx=-17.5+walk*35;hale(wx,1.38,wx*2.6)
    if(curMode==='night'||curMode==='sunset')dynHalos.push([wx+1.1,.06,1.95,1.2,'255,236,196',.26,1.7,.42],[wx-.2,.95,1.62,.35,'255,236,196',.35])}
   // Birds only in daytime / golden hour and dry-ish weather
@@ -1065,7 +1382,7 @@ function animate(t,view,low){
   ball(-1.77,3.71,-1.45,.19,.12,.19,honey)
  }else{
   person(-3.55,.1,-3.13,t,wine,iron,2)
-  let hour=new Date().getHours()
+  let hour=now.getHours()
   if(hour>=15||hour<2)person(2.88,-.37,-1.4,t+1,mint,wood,3)
   if(hour>=18||hour<1)person(3.92,-.33,-1.39,t+2,honey,iron,4)
   ball(.06,3.38,-2.11,.35,.35,.35,[.7,.69,.76])
@@ -1097,8 +1414,9 @@ gl.bindTexture(gl.TEXTURE_2D,tex)
 // nearest-neighbour, no mipmaps: the PS1 way (textures swim a little at a distance, and that's the look)
 gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST)
 gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST)
-function upload(){gl.bindTexture(gl.TEXTURE_2D,tex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,atlas)}
+function upload(){if(disposed||(gl.isContextLost&&gl.isContextLost()))return;gl.bindTexture(gl.TEXTURE_2D,tex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,atlas)}
 function uploadRect(x,y,w,h){
+ if(disposed||(gl.isContextLost&&gl.isContextLost()))return;
  if(typeof gl.texSubImage2D!=='function'){upload();return}
  gl.bindTexture(gl.TEXTURE_2D,tex);
  try{
@@ -1114,10 +1432,10 @@ function uploadRect(x,y,w,h){
 }
 upload()
 // the signs were painted before the page's fonts had loaded: paint them again once they have
-try{if(document.fonts&&document.fonts.load)Promise.all([document.fonts.load('700 70px "LR Sign"'),document.fonts.load('italic 600 70px "LR Sign"'),document.fonts.load('48px "LR Dot"')]).then(()=>{signs();uploadRect(0,512,2048,288)},()=>{})}catch(e){}
+try{if(document.fonts&&document.fonts.load)Promise.all([document.fonts.load('700 70px "LR Sign"'),document.fonts.load('italic 600 70px "LR Sign"'),document.fonts.load('48px "LR Dot"')]).then(()=>{if(disposed)return;signs();uploadRect(0,512,2048,288)},()=>{})}catch(e){}
 if(scene!==2&&covers.length){
  let batchCovers=covers.slice(0,16),remaining=batchCovers.length
- batchCovers.forEach((url,i)=>{let img=new Image();img.onload=()=>done(img);img.onerror=()=>done(null);function done(a){cover(i,a);if(!--remaining)uploadRect(0,816,2048,192)}img.src=url})
+ batchCovers.forEach((url,i)=>{let img=new Image();img.onload=()=>done(img);img.onerror=()=>done(null);function done(a){if(disposed)return;cover(i,a);if(!--remaining)uploadRect(0,816,2048,192)}img.src=url})
 }
 const glows=[]
 function setBuild(id,make){
@@ -1132,12 +1450,13 @@ if(!scene){
   box(2.06,4.095,-4.66,.06,.83,.06,iron)
   ball(2.06,3.68,-4.66,.195,.153,.195,honey)
  })
+ setBuild(4,maple)
 }
+staticMode=false;
 const attr=['pos','col','lit','uv','tile'].map(k=>gl.getAttribLocation(prog,k));attr.forEach(i=>gl.enableVertexAttribArray(i))
 const SIZES=[3,3,3,2,4],OFFSETS=[0,12,24,36,44]
 const moving=gl.createBuffer()
 // Reuse storage for moving geometry on memory-constrained TVs.
-let vertices=new Float32Array(163840),used=0
 gl.bindBuffer(gl.ARRAY_BUFFER,moving);gl.bufferData(gl.ARRAY_BUFFER,vertices.byteLength,gl.DYNAMIC_DRAW)
 // Full buffer: drop the rest of this frame's moving geometry rather than write past the end (drawArrays would fail).
 mesh={push(){if(used+arguments.length>vertices.length)return;for(let i=0;i<arguments.length;i++)vertices[used++]=arguments[i]}}
@@ -1152,8 +1471,8 @@ const hex=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255),mixc=(a,b,k)=>a.map
 const LIGHT={
  day:{sky:['#6c7c8e','#a3adb4','#cdcdc2'],tint:[.92,.95,1],fog:[.68,.71,.73],lamp:.22,glow:.18},
  golden:{sky:['#4c5482','#b88883','#efc48d'],tint:[.95,.86,.8],fog:[.80,.63,.57],lamp:.55,glow:.55},
- sunset:{sky:['#514b97','#e18495','#ffdd89'],tint:[1,1,1],fog:[.88,.54,.52],lamp:1,glow:1},
- night:{sky:['#03050b','#0c1426','#2c3a58'],tint:[.17,.2,.34],fog:[.05,.07,.12],lamp:1.15,glow:1.45}}
+ sunset:{sky:['#434e7d','#c78189','#ffca88'],tint:[1,1,1],fog:[.88,.54,.52],lamp:1,glow:1},
+ night:{sky:['#03050b','#0c1426','#2c3a58'],tint:[.29,.33,.52],fog:[.09,.11,.19],lamp:1.08,glow:1.19}}
 const GREY={clear:0,cloudy:.2,overcast:.55,fog:.7,drizzle:.55,rain:.65,storm:.8,snow:.5}
 let M=scene?{tint:[1,1,1],fog:[.05,.06,.09],fogp:[18,59,.57],lamp:1,glow:1}:{tint:[1,1,1],fog:[.88,.54,.52],fogp:[18,59,.57],lamp:1,glow:1},moodKey='',curMode='sunset',curWx='clear'
 function skyTile(stops){tile('sky',0,256,256,256,()=>{let grad=C.createLinearGradient(0,0,0,256);grad.addColorStop(0,stops[0]);grad.addColorStop(.67,stops[1]);grad.addColorStop(1,stops[2]);rect(0,0,256,256,grad)
@@ -1216,9 +1535,12 @@ function casework(aim,choice){
   for(let i=0;i<15;i++)face(x,Y+.36-i*.073,z+.069,.021,.028,'white',iron)
  }
 }
-const views=[null,[-1.73,1.52,6.92,-5.27,2.11,0],[.14,1.64,9.13,.48,4.52,-6],[14.98,1.69,4.05,11.24,1.82,0],[-4.02,1.58,-3.29,-5.84,1.22,1],[4.83,1.71,2.13,.77,1.75,-4.5],[0,2.34,8,0,2.6,-17]]
+const views=[null,[-1.73,1.52,6.92,-5.27,2.11,0],[.14,1.64,9.13,.48,4.52,-6],[14.98,1.69,4.05,11.24,1.82,0],[-4.02,1.58,-3.29,-5.84,1.22,1],[4.83,1.71,2.13,.77,1.75,-4.5],[0,2.34,8,0,2.6,-17],
+ [-4.8,1.48,19.43,-1.65,2.74,0],[4.35,4.21,19.29,-1.6,2.68,0],
+ [-2.47,1.33,5.33,-4.19,1.72,-1],[1.07,1.53,5.91,5.17,2.15,-1],[12.93,1.74,7.77,17.69,2.67,-5]]
 const frame=function(t,choice,pins,light,zoom,rest,aim,view=0,meter){
- const index=view===2?1:view===6?2:view===5?3:0,group=groups[index],low=meter&&meter.tier
+ if(disposed||(gl.isContextLost&&gl.isContextLost()))return;
+ const index=view===2?1:view===6?2:view===5?3:view>=9?4:0,group=groups[index],low=meter&&meter.tier
 
  let stretch=1
  let dt=lastT===null?.065:Math.min(.1,Math.max(.008,t-lastT));lastT=t
@@ -1245,27 +1567,29 @@ const frame=function(t,choice,pins,light,zoom,rest,aim,view=0,meter){
    aim.v=.5-1.03111*stretch*(1.498-Y)*ratio/depth+P*1.03111
   }
  }else if(shot){
-  X=shot[0]+(rest?.167*Math.sin(t*.035):0);Y=shot[1];Z=shot[2]
+  X=shot[0];Y=shot[1];Z=shot[2]
   let dx=shot[3]-X,dz=Z-shot[5]
   A=Math.atan2(dx,dz);P=Math.atan2(shot[4]-Y,Math.hypot(dx,dz))
  }else{X=0;Y=scene?2.05:2.15;Z=scene?4:17.3;A=0;P=scene?-.092:.054}
  if(!scene){
   drift+=((rest&&!shot?1:0)-drift)*(1-Math.exp(-dt*(rest?.27:5)))
   if(!shot){
-   X+=drift*.62*Math.sin(t*.041)
-   Z-=drift*(.42+.27*Math.cos(t*.065))
-   P+=drift*(.021+.006*Math.sin(t*.056))
+   X+=drift*.09*Math.sin(t*.041)
+   Z-=drift*(.14+.047*Math.cos(t*.065))
+   P+=drift*(.008+.001*Math.sin(t*.056))
   }
  }
  let sa=Math.sin(A),ca=Math.cos(A),sp=Math.sin(P),cp=Math.cos(P)
- gl.clearColor(M.fog[0],M.fog[1],M.fog[2],1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
- gl.uniform3fv(U.tint,view===5?[.98,.82,.76]:M.tint);gl.uniform3fv(U.fogc,M.fog);gl.uniform3fv(U.fogp,M.fogp);gl.uniform2f(U.lamp,view===5?1:M.lamp,low===2?0:DITHER)
+ let fogc=view===5?[.05,.06,.09]:M.fog,fogp=view===5?[18,59,.57]:M.fogp
+ gl.clearColor(fogc[0],fogc[1],fogc[2],1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
+ gl.uniform3fv(U.tint,view===5?[.98,.82,.76]:M.tint);gl.uniform3fv(U.fogc,fogc);gl.uniform3fv(U.fogp,fogp);gl.uniform2f(U.lamp,view===5?1:M.lamp,low===2?0:DITHER)
  gl.uniform1f(U.stretch,stretch)
  gl.uniform3f(eye,X,Y,Z);gl.uniform4f(rot,ca,sa,cp,sp)
  render(group[0],group[1])
  if(aim&&aim.dock){dynHalos.length=0;aim.lens=stretch;casework(aim,choice)}
  else animate(t,view,low)
- if(meter)meter.vertices=group[1]+used/15
+ if(meter){meter.vertices=group[1]+used/15;meter.overflow=overflow}
+ overflow=false
  gl.bindBuffer(gl.ARRAY_BUFFER,moving);gl.bufferSubData(gl.ARRAY_BUFFER,0,vertices.subarray(0,used))
  render(moving,used/15);used=0
  for(let [x,y,z,r,c] of glows[index]){
@@ -1312,7 +1636,7 @@ frame.stock=function(list,wake){
   let im=new Image()
   im.crossOrigin='anonymous'
   im.onload=function(){
-   if(gen!==generation)return
+   if(disposed||gen!==generation)return
    sleeve(i,im);uploadRect(512+i%8*60,352+Math.floor(i/8)*80,60,80);wake();load()
   }
   im.onerror=load;im.src=list[i].url
@@ -1320,5 +1644,19 @@ frame.stock=function(list,wake){
  load();load()
 }
 frame.mood=mood
+frame.busActive=function(d){let sv=shift(d||new Date());return sv.h>=7&&sv.h<23&&sv.bus>=0&&sv.bus<18}
+frame.redrawSigns=function(){if(disposed||(gl.isContextLost&&gl.isContextLost()))return;signs();uploadRect(0,512,2048,288)}
+frame.dispose=function(reuseContext){
+ if(disposed)return;
+ disposed=true;generation++;
+ try{
+  for(let gr of groups)if(gr&&gr[0])gl.deleteBuffer(gr[0]);
+  groups.length=0;
+  gl.deleteBuffer(moving);gl.deleteTexture(tex);gl.deleteProgram(prog);
+  let ext=gl.getExtension&&gl.getExtension('WEBGL_lose_context');
+  if(!reuseContext&&ext&&ext.loseContext)ext.loseContext();
+ }catch(e){}
+ try{atlas.width=atlas.height=0}catch(e){}
+}
 return frame
 }

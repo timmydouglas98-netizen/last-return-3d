@@ -33,9 +33,32 @@
     var dctx = display.getContext("2d"), page = null, lastKey = "", shown = null, maxWidths = [];
     var frame = document.createElement("canvas"), fctx = frame.getContext("2d");
     function noSmooth(c) { c.imageSmoothingEnabled = false; c.webkitImageSmoothingEnabled = false; c.mozImageSmoothingEnabled = false; }
+    function splitOversized(ctx, wd, maxW) {
+      var txt = String(wd.w || "");
+      if (ctx.measureText(txt).width <= maxW || txt.length <= 1) return [wd];
+      var out = [], cur = "", i = 0;
+      for (i = 0; i < txt.length; i++) {
+        var next = cur + txt.charAt(i);
+        if (cur && ctx.measureText(next).width > maxW) {
+          out.push(cur); cur = txt.charAt(i);
+        } else cur = next;
+      }
+      if (cur) out.push(cur);
+      var totalLen = txt.length || 1, acc = 0, a0 = wd.a || 0, span = (wd.b || a0) - a0;
+      return out.map(function (chunk) {
+        var ca = a0 + span * (acc / totalLen);
+        acc += chunk.length;
+        var cb = a0 + span * (acc / totalLen);
+        return { w: chunk, a: ca, b: cb, bg: !!wd.bg };
+      });
+    }
     function layout(ctx, words, maxW) {
-      var sp = ctx.measureText(" ").width, rows = [], row = [], w = 0;
+      var sp = ctx.measureText(" ").width, rows = [], row = [], w = 0, flat = [];
       words.forEach(function (wd) {
+        var parts = splitOversized(ctx, wd, maxW);
+        for (var pi = 0; pi < parts.length; pi++) flat.push(parts[pi]);
+      });
+      flat.forEach(function (wd) {
         var ww = ctx.measureText(wd.w).width;
         if (row.length && w + sp + ww > maxW) { rows.push({ words: row, w: w }); row = []; w = 0; }
         row.push({ wd: wd, ww: ww }); w += (row.length > 1 ? sp : 0) + ww;
@@ -53,6 +76,21 @@
       var A = layout(t, cur.words, maxW), B = next ? layout(t, next.text.split(/\s+/).map(function (w) { return { w: w }; }), maxW) : { rows: [] };
       if (B.rows.length > 2) B.rows = B.rows.slice(0, 2);
       var labH = label ? 14 : 0, nRows = A.rows.length + B.rows.length, h = labH + nRows * rowH + (B.rows.length ? gap : 0) + 4;
+      if (h > PIX.H - 28 && size > 14) {
+        size = Math.max(14, Math.floor(size * (PIX.H - 28) / h));
+        rowH = Math.max(18, Math.round(size * 1.24));
+        t.font = "bold " + size + "px " + PIX.FAM;
+        A = layout(t, cur.words, maxW);
+        B = next ? layout(t, next.text.split(/\s+/).map(function (w) { return { w: w }; }), maxW) : { rows: [] };
+        if (B.rows.length > 2) B.rows = B.rows.slice(0, 2);
+        nRows = A.rows.length + B.rows.length;
+        h = labH + nRows * rowH + (B.rows.length ? gap : 0) + 4;
+      }
+      if (h > PIX.H - 28 && B.rows.length) {
+        B.rows = [];
+        h = labH + A.rows.length * rowH + 4;
+      }
+      h = Math.min(PIX.H - 16, h);
       tmp.width = PIX.W; tmp.height = h; t.font = "bold " + size + "px " + PIX.FAM; t.textBaseline = "alphabetic"; t.fillStyle = "#fff";
       var rowsInfo = [], rects = [], bgZones = [], y = 2, base = Math.round(rowH * 0.74);
       if (label) {
@@ -103,7 +141,7 @@
       baseC.getContext("2d").putImageData(pixPaint(mask, PIX.W, h, function (xx, yy) { var r = rowsInfo[yy]; return r === "cur" ? (isBg(xx, yy) ? PIXCOL.bgCur : PIXCOL.cur) : r === "lab" ? lc : PIXCOL.next; }), 0, 0);
       sungC.getContext("2d").putImageData(pixPaint(mask, PIX.W, h, function (xx, yy) { var r = rowsInfo[yy]; return r === "cur" ? (isBg(xx, yy) ? bgSung : sc) : r === "lab" ? lc : PIXCOL.next; }, sc), 0, 0);
       // the block sits in the lower half of the screen, lifted when it runs long
-      var top = Math.max(84, Math.min(PIX.H - 14 - h, 150 - Math.round(h / 2)));
+      var top = Math.max(16, Math.min(PIX.H - 14 - h, Math.max(84, 150 - Math.round(h / 2))));
       page = { base: baseC, sung: sungC, h: h, top: top, rows: A.rows, rects: rects };
       maxWidths = [];
       lastKey = "";
@@ -129,8 +167,11 @@
       if (frame.width !== PIX.W || frame.height !== h) { frame.width = PIX.W; frame.height = h; } else fctx.clearRect(0, 0, PIX.W, h); noSmooth(fctx);
       fctx.drawImage(page.base, 0, 13);
       page.rows.forEach(function (r, ri) {
-        var w = Math.min(widths[ri], r.box.x1 - r.box.x0); if (w <= 0) return;
-        fctx.drawImage(page.sung, r.box.x0, r.box.y0, w, r.box.y1 - r.box.y0, r.box.x0, r.box.y0 + 13, w, r.box.y1 - r.box.y0);
+        var sx = Math.max(0, r.box.x0), maxSw = Math.min(PIX.W, r.box.x1) - sx;
+        var sw = Math.min(widths[ri] - (sx - r.box.x0), maxSw);
+        var sh = Math.min(page.h - r.box.y0, r.box.y1 - r.box.y0);
+        if (sw <= 0 || sh <= 0) return;
+        fctx.drawImage(page.sung, sx, r.box.y0, sw, sh, sx, r.box.y0 + 13, sw, sh);
       });
       if (lit >= 0) for (var i = 0; i < 4; i++) {
         var x = PIX.W / 2 - 34 + i * 18;
@@ -170,7 +211,7 @@
     var img = pixPaint(pixMask(t, PIX.W, PIX.H), PIX.W, PIX.H, function (xx, yy) { return cols[yy] || PIXCOL.cur; });
     t.clearRect(0, 0, PIX.W, PIX.H); t.putImageData(img, 0, 0);
     if (ring && ringC) {
-      var n = 15, R = 27;
+      var n = Math.max(1, ring.of || 15), R = 27;
       for (var i = 0; i < n; i++) {
         var a = -Math.PI / 2 + i / n * Math.PI * 2, x = Math.round(ringC.x + Math.cos(a) * R) - 2, yy2 = Math.round(ringC.y + Math.sin(a) * R) - 2, on = i < ring.left;
         t.fillStyle = "rgb(" + PIXCOL.shadow + ")"; t.fillRect(x + 1, yy2 + 1, 6, 6);

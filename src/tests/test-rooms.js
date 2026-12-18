@@ -83,11 +83,13 @@ for(const [scene,n] of [[0,3],[1,10],[2,7]]){
   assert.equal(root.classList.contains('lr-rest'),false)
   assert.equal(backs,backsBefore)
  }
- // Arrows while resting still wake AND navigate
+ // First press wakes without shifting the selected hotspot.
  const ticksBefore=ticks.length
  root.classList.add('lr-rest')
  assert.equal(view.key(39),true)
  assert.equal(root.classList.contains('lr-rest'),false)
+ assert.equal(ticks.length,ticksBefore)
+ assert.equal(view.key(39),true)
  assert.equal(ticks.length,ticksBefore+1)
 
  view.active(false);assert.equal(view.key(13),false)
@@ -168,11 +170,21 @@ console.log('All three rooms cycle in both directions, wake safely from rest, cl
  vm.runInNewContext(fs.readFileSync(__dirname+'/../scenes/room.js','utf8'),sceneEnv)
  const v=sceneEnv.roomView(root,0,'Lake',[{at:[1,1],flat:[1,1],title:'A'}],0,()=>chosen++,()=>{},()=>{},{fitted:true})
  v.key(40);draw(now)
- for(let i=1;i<=7;i++){v.key(39);draw(now+=110);assert.equal(views.pop(),i%7)}
- v.key(37);draw(now+=600000);assert.equal(views.pop(),6)
+ for(let i=1;i<=12;i++){v.key(39);draw(now+=110);assert.equal(views.pop(),i%12)}
+ v.key(37);draw(now+=600000);assert.equal(views.pop(),11)
  assert(!root.classList.contains('lr-dissolve'))
  v.key(40);draw(now+=240000);assert(root.classList.contains('lr-dissolve'))
  timers.filter(t=>t.ms===800).pop().fn()
  draw(now+=820);assert.equal(views.pop(),0)
  v.key(13);assert.equal(chosen,0);assert(!root.classList.contains('lr-rest'))
+ const prefs={}
+ sceneEnv.localStorage={getItem:k=>prefs[k],setItem(k,x){prefs[k]=x}}
+ v.key(38);assert(root.classList.contains('art-select'))
+ v.key(39);v.key(40);v.key(37);v.key(13)
+ assert.equal(JSON.parse(prefs['pell-art']).shot,11)
+ draw(now+=800000);assert.equal(views.pop(),11)
+ assert(!root.classList.contains('lr-dissolve'))
+ v.key(27);v.key(38);v.key(39);v.key(27)
+ assert(!root.classList.contains('art-select'))
+ assert.equal(JSON.parse(prefs['pell-art']).mode,1)
 }

@@ -30,9 +30,12 @@
     function screenPaused(paused) {
       try { document.documentElement.classList.toggle("lr-no-screen", !!paused); } catch (x) {}
     }
-    var cutting = false;
+    var cutting = false, pendingCut = null;
     function cut(fn) {
-      if (cutting) return;
+      if (cutting) {
+        if (typeof fn === "function") pendingCut = fn;
+        return;
+      }
       var calm = false;
       try {
         calm = document.documentElement.classList.contains("calm") ||
@@ -51,6 +54,7 @@
         void el.offsetWidth;
       }
       cutting = true;
+      pendingCut = null;
       el.classList.add("on");
       setTimeout(function () {
         try {
@@ -59,6 +63,9 @@
           setTimeout(function () {
             el.classList.remove("on");
             cutting = false;
+            var next = pendingCut;
+            pendingCut = null;
+            if (next) cut(next);
           }, 60);
         }
       }, 240);
@@ -96,15 +103,16 @@
     }
     // someone (or something) speaking: a dialogue window with the speaker on its tab, inside the given stage
     var sayT = null;
-    function say(stage, text, who, ms) {
+    function say(stage, text, who, ms, opts) {
       var el = stage.querySelector(".lr-say");
       if (!el) { el = document.createElement("div"); el.className = "lr-say lr-win"; stage.appendChild(el); }
-      el.innerHTML = (who ? '<span class="lr-tag">' + e(who) + "</span>" : "") + text + '<i class="lr-more" aria-hidden="true">▼</i>';
-      el.style.display = "block"; clearTimeout(sayT);
-      if (ms) sayT = setTimeout(function () { el.style.display = "none"; }, ms);
+      var body = opts && opts.html ? String(text == null ? "" : text) : e(text);
+      el.innerHTML = (who ? '<span class="lr-tag">' + e(who) + "</span>" : "") + body + '<i class="lr-more" aria-hidden="true">▼</i>';
+      el.style.display = "block"; clearTimeout(sayT); sayT = null;
+      if (ms) sayT = setTimeout(function () { sayT = null; el.style.display = "none"; }, ms);
       return el;
     }
-    function unsay(stage) { var el = stage.querySelector(".lr-say"); if (el) el.style.display = "none"; }
+    function unsay(stage) { clearTimeout(sayT); sayT = null; var el = stage.querySelector(".lr-say"); if (el) el.style.display = "none"; }
     // The day card: black, the weekday in the sign face, then the date, the sky, a notice and a line about last time.
     // Any key (or a few seconds) lets the day begin; that key goes no further.
     function dayCard(c, done) {

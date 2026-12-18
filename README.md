@@ -6,11 +6,20 @@ Pell Lake keeps the real time of day but its own sun, so it gets dark around hal
 
 Each 3D scene is drawn at 640 × 360 in 15-bit colour with ordered dithering and nearest-neighbour textures, then scaled up, with a full-resolution interface over it. The renderer uses WebGL 1 with one static batch and one moving batch. If WebGL is unavailable, the illustrated rooms remain playable.
 
-## Pell Lake 0.9.0
+## Pell Lake 0.10.0
 
-Press **Down** on the street or wait 20 seconds for the controls to fade. Seven views take turns every few minutes, from the shops to the lakeside dock. **Left** and **Right** select and hold a view. **Down** resumes the rotation. **OK** or **Back** wakes the controls. Calm and reduced motion keep the camera still. The TV's sleep settings still apply.
+Press **Up** on the street with the controls visible to open **Ambience**. Use Up and Down to choose a row, Left and Right to change it, OK to save and start, or Back to cancel. Clock, weather and season also apply inside the venues. Automatic seasons use a northern hemisphere calendar. The real local clock still runs the bus and shop schedules.
 
-Look out for the early delivery van, weekend buses and late taxis. Each view has its own room or outdoor sounds. Set the season in the video store under **Front desk → Outside → Season**. Automatic follows a northern hemisphere calendar. Weather and time overrides are separate.
+- **Living Town** rotates through twelve fixed viewpoints every two to four minutes.
+- **Still Life** holds the opening shot. The town stays active.
+- **Late Night** dims the picture and keeps quiet environmental sounds.
+- **Radio**, **Quiet** and **Silent** select KPLK, the surrounding sounds alone, or silence. The main sound switch always wins.
+
+Press **Down** or wait 20 seconds for the saved programme. **Left** and **Right** select and hold a view, **Down** resumes rotation, and **OK** or **Back** wakes the controls. Calm and reduced motion suppress automatic cuts. The TV's sleep settings still apply.
+
+Try Room Six at night in the snow, or Laundry Night during rain. The motor court owner makes rounds along the gallery. Jo brings back a tape after school. The last taxi waits longer at weekends. The calendar determines earlier rainfall, remaining snow, changing posters and the progress of repairs. The clerk can suggest a follow-up rental and the empty karaoke board remembers a recent performance. These use the existing local night log.
+
+The street has two embedded mono field recordings. The eight-second excerpts were filtered, faded and compressed from [Howling wind by Tvabutzku1234](https://commons.wikimedia.org/wiki/File:Howling_wind.ogg) and [Swale by Ksd5](https://commons.wikimedia.org/wiki/File:Swale.ogg), both released under [CC0](https://creativecommons.org/publicdomain/zero/1.0/). Synthesis continues if the device cannot decode them.
 
 On widescreen TVs, Browse and New Releases bring the camera up to the rack. The covers sharpen over the 3D cases and the renderer rests between movements. Back returns to the room. Browse remembers your last tape in the current aisle. Short lists, smaller screens and devices without WebGL use the flat catalogue.
 

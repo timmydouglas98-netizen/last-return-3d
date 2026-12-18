@@ -195,7 +195,7 @@
     var cast = (m.cast || []).slice(0, 3).join(" · ");
     var dir = (m.director || []).join(", ");
     return '<div class="vback" style="' + styleFor(it) + '">' +
-      '<div class="bt">' + esc(it.name) + "</div>" +
+      '<div class="tape-stock">FNV &nbsp; / &nbsp; RENTAL COPY &nbsp; · &nbsp; VHS</div><div class="bt">' + esc(it.name) + "</div>" +
       '<p class="syn">' + esc(m.description || "No write-up on the back of this one. Living dangerously.") + "</p>" +
       (cast ? '<p class="star"><b>Starring</b> ' + esc(cast) + "</p>" : "") +
       stillsHTML(m) +
@@ -327,14 +327,17 @@
     // the clerk's own pick comes from their lists; Gus will raid the back room if he has none
     var own = take(shuffled(listPool(who))) || (who === "night" ? take(shuffled(listPool("back"))) : null);
     var safe = own ? null : (take(pool.filter(function (it) { return it.aisles.indexOf("new") !== -1 || it.aisles.indexOf("staff") !== -1; })) || take(pool));
-    var near = take(shuffled(pool.filter(function (it) { return (it.genres || []).indexOf(lastGenre) !== -1; }))) || take(pool);
+    var seen = typeof WORLD === "object" && WORLD.recent ? WORLD.recent("rent") : "";
+    var prior = seen && items.find(function (it) { return it.name === seen && visible(it) && it.aisles.length; });
+    var relatedGenre = prior && prior.genres && prior.genres[0] || lastGenre;
+    var near = take(shuffled(pool.filter(function (it) { return it !== prior && (it.genres || []).indexOf(relatedGenre) !== -1; }))) || take(pool);
     var wild = take(shuffled(pool.filter(function (it) { return (it.genres || []).indexOf(lastGenre) === -1; }))) || take(pool);
     var picks = [[C.name.charAt(0) + C.name.slice(1).toLowerCase() + "'s pick", own, own ? pickOne(C.own) + (own.fromList ? " (" + own.fromList + ")" : "") : ""],
                  ["A safe bet", safe, C.safe],
-                 ["Something adjacent", near, C.near(lastGenre)],
+                 [prior ? "Next rental" : "Something adjacent", near, prior ? "For the shelf next to " + prior.name + "." : C.near(lastGenre)],
                  ["A wildcard", wild, C.wild]].filter(function (p) { return p[1]; });
     sfx(clerkReroll ? "shuffle" : "bell");
-    openModal('<div class="panel" role="dialog" aria-label="Ask the clerk">' + clerkHead(opening || pickOne(C.lines), who) + '<div class="picks">' +
+    openModal('<div class="panel counter-notes" role="dialog" aria-label="Ask the clerk">' + clerkHead(opening || pickOne(C.lines), who) + '<div class="picks">' +
       picks.map(function (p) {
         return '<button class="pick" data-m="open" data-id="' + esc(p[1].id) + '"><span class="why">' + p[0] + '</span><span class="pt">' +
           esc(p[1].name) + '</span><span class="pn">' + esc(p[2]) + (p[1].year ? " · " + p[1].year : "") + "</span></button>";

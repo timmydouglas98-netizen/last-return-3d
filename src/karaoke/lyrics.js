@@ -20,7 +20,10 @@
   };
 
   function countSyllables(word) {
-    var w = String(word || "").toLowerCase().replace(/[^a-zà-öø-ÿ']/g, "").replace(/'/g, "");
+    var raw = String(word || "");
+    var cjk = raw.match(/[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af]/g);
+    if (cjk && cjk.length) return cjk.length;
+    var w = raw.toLowerCase().replace(/[^a-zà-öø-ÿ']/g, "").replace(/'/g, "");
     if (!w) return 1;
     if (SYL_EXC[w]) return SYL_EXC[w];
     if (w.length <= 2) return 1;
@@ -67,6 +70,9 @@
   }
 
   // Detect non-sung credit, metadata, section header, instrumental, and separator lines
+  var CREDIT_ROLES_STR = "(?:lyrics?|words?|music|composer|composed|producer|produced|arranged|arranger|written|writer|vocals?|mixed|mixing|mastered|mastering|recorded|recording|engineered|engineer|performed|performer|artist|singer|album|title|song|copyright|published|publisher)";
+  var CREDIT_COLON_RE = new RegExp("^" + CREDIT_ROLES_STR + "\\s*(?:by\\s*)?[:：]", "i");
+  var CREDIT_BY_RE = new RegExp("^" + CREDIT_ROLES_STR + "\\s+by\\b", "i");
   function isNonSungLine(txt, idx, total, timeSec, dur) {
     var t = String(txt || "").trim();
     if (!t) return true;
@@ -74,9 +80,8 @@
     if (/^\[[^\]]{1,40}\]$/.test(t)) return true;
     if (/^[\(\[\-—–~\s]*(?:instrumental|interlude|guitar\s+solo|piano\s+solo|music\s+only|纯音乐|间奏|前奏|尾奏)[\)\]\-—–~\s.!]*$/i.test(t)) return true;
     if (/纯音乐/.test(t)) return true;
-    var creditRoles = "(?:lyrics?|words?|music|composer|composed|producer|produced|arranged|arranger|written|writer|vocals?|mixed|mixing|mastered|mastering|recorded|recording|engineered|engineer|performed|performer|artist|singer|album|title|song|copyright|published|publisher)";
-    if (new RegExp("^" + creditRoles + "\\s*(?:by\\s*)?[:：]", "i").test(t)) return true;
-    if (new RegExp("^" + creditRoles + "\\s+by\\b", "i").test(t)) {
+    if (CREDIT_COLON_RE.test(t)) return true;
+    if (CREDIT_BY_RE.test(t)) {
       var nearEdge = idx == null || idx < 6 || (typeof total === "number" && idx >= total - 4) ||
         (typeof timeSec === "number" && (timeSec <= 15 || (dur > 0 && timeSec >= dur - 15)));
       if (nearEdge && !/\bby\s+(?:the|a|an|my|your|our|his|her|their|this|that|me|you|us|it)\b/i.test(t)) return true;
@@ -383,7 +388,7 @@
       var linePace = sectionPaces[it.secId];
       var capEnd = nextT != null
         ? Math.max(row.t + 0.05, nextT - 0.04)
-        : Math.min(dur || (row.t + 8), row.t + 8);
+        : Math.min(Math.max(row.t + 1, dur || (row.t + 8)), row.t + 8);
       if (nextT != null && capEnd >= nextT) capEnd = Math.max(row.t + 0.02, nextT - 0.01);
 
       if (it.validWt) {
@@ -413,13 +418,14 @@
         var finalText = row.text;
         if (row.extraBg) {
           var bgWs = row.extraBg.split(/\s+/);
-          var bgSpan = Math.min(0.6, Math.max(0.15, (capEnd - lastEnd)));
           var bgStart = lastEnd;
+          var avail = Math.max(0.05, capEnd - bgStart);
+          var bgSpan = Math.min(0.6, avail);
           var bgStep = bgSpan / bgWs.length;
           bgWs.forEach(function (bw, bi) {
             builtWords.push({ w: bw, a: bgStart + bi * bgStep, b: bgStart + (bi + 1) * bgStep, bg: true });
           });
-          lastEnd = Math.min(capEnd, bgStart + bgSpan);
+          lastEnd = bgStart + bgSpan;
           finalText = finalText + " " + row.extraBg;
         }
         out.push({
@@ -478,12 +484,14 @@
       });
     });
 
+    var hasSubWordSyl = out.some(function (ln) { return ln.words && ln.words.some(function (wd) { return wd.segs && wd.segs.length > 1; }); });
     out.meta = {
       pace: Math.round(globalPace * 1000) / 1000,
       exactCount: exactCount,
       estCount: estCount,
       mismatches: mismatches,
       offsetMs: offsetMs,
+      hasSubWordSyl: hasSubWordSyl,
       sectionPaces: sectionPaces.map(function (p) { return Math.round(p * 1000) / 1000; })
     };
     return out;
@@ -536,7 +544,11 @@
       var am = artistMatch(a, naFull) || artistMatch(a, naFirst);
       return tm && am;
     });
-    if (!ok.length) ok = (list || []).filter(function (x) { return has(x) && (norm(x.trackName).indexOf(ntFull) !== -1 || norm(x.trackName).indexOf(ntClean) !== -1); });
+    if (!ok.length) ok = (list || []).filter(function (x) {
+      if (!has(x)) return false;
+      var tn = norm(x.trackName);
+      return (!!ntFull && tn.indexOf(ntFull) !== -1) || (!!ntClean && tn.indexOf(ntClean) !== -1);
+    });
     if (!ok.length) return [];
     var live = /\b(live|demo|remix|acoustic|karaoke|instrumental|version|edit)\b/;
     var rawNt = String(song.t || "").toLowerCase();

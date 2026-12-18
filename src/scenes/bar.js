@@ -23,7 +23,7 @@ function spotAction(id){
 // the strip's tape on the bar's own speakers; it stops while someone's singing
 prefs.sound=WORLD.sound()!=='off';
 function barMusic(){SCORE.set({scene:2,level:WORLD.sound(),wet:/rain|storm|drizzle/.test(WORLD.weather()),hush:SC==='sing'||!!S})}
-setInterval(barMusic,1000);barMusic();
+var barMusicIv=setInterval(barMusic,1000);barMusic();
 document.addEventListener('keydown',function(){SCORE.start()},true);
 document.addEventListener('click',function(){SCORE.start()},true);
 UI.screen();

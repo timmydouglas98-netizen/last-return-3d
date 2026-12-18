@@ -5,10 +5,12 @@
   document.addEventListener("visibilitychange", function () {
     if (document.hidden) {
       hiddenAt = Date.now();
-      if (P && P.eng && P.started && !P.ended) {
-        saveLocalProgress(false); syncStremio(false); save("fnv-stats", stats);
-        P.lastSync = Date.now();
-        P.bgAt = P.eng.time();
+      if (P && P.eng && !P.ended) {
+        if (P.started) {
+          saveLocalProgress(false); syncStremio(false); save("fnv-stats", stats);
+          P.lastSync = Date.now();
+          P.bgAt = P.eng.time();
+        }
         if (P.eng.suspend) P.eng.suspend(); else if (!P.eng.paused()) P.eng.pause();
         P.bgPaused = true;
       }
@@ -35,6 +37,7 @@
     var k = e.keyCode;
     if (P) { if (playerKey(k)) e.preventDefault(); return; }
     if (trailerView) { trailerKey(k); e.preventDefault(); return; }
+    if (prefs.sound && ac && ac.state === "suspended") { try { ac.resume(); } catch (x) {} }
     if (prefs.sound && !hum) startHum();
     if (rewinding) { e.preventDefault(); return; }
     if (osk) { if (boardKey(e)) e.preventDefault(); return; }
@@ -114,6 +117,7 @@
   document.addEventListener("click", function (e) {
     if (modal || P || atDoor || osk || trailerView || rewinding || putting) return;
     var el = e.target.closest(".tape, .sign, #counter .btn"); if (!el) return;
+    if (prefs.sound && ac && ac.state === "suspended") { try { ac.resume(); } catch (x) {} }
     if (prefs.sound && !hum) startHum();
     if (el.classList.contains("sign")) { selectAisle(el.getAttribute("data-aisle")); return; }
     for (var r = 0; r < rows.length; r++) {
@@ -188,5 +192,18 @@
       }, function () {}).then(function () { setTimeout(next, 900); });
     })();
   }
+  function disposeAll() {
+    clearInterval(storeMusicIv);
+    stopLinkPoll();
+    if (demoOn) stopDemo();
+    if (trailerView) closeTrailer();
+    if (P) closePlayer();
+    stopHum();
+    if (ac) { try { var p = ac.close(); if (p && typeof p.catch === "function") p.catch(function () {}); } catch (e) {} ac = null; }
+    if (videoRoom && videoRoom.destroy) videoRoom.destroy();
+    if (typeof SCORE === "object" && SCORE && SCORE.close) SCORE.close();
+  }
+  window.pellDispose = disposeAll;
+  window.addEventListener("pagehide",function(e){if(!e.persisted)disposeAll()});
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { applyFocus(true); });
   FSN.ackBoot("video", APP_VERSION);

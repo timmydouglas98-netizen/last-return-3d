@@ -5,14 +5,16 @@ html,body{margin:0;background:#000;overflow:hidden}
 <script>
 (function(){
 "use strict";
-var APP_VERSION = "1.8.0";
+var APP_VERSION = "1.9.0";
 /* @@SHARED_VENUE_BRIDGE@@ */
 /* @@SHARED_WORLD@@ */
 /* @@SHARED_UI@@ */
+/* FIELD_AUDIO */
 /* ROOM_ENGINE */
-var venue=0,armed=0,leaving=false;
+var venue=0,armed=0,leaving=false,answeredRingKey='';
 function read(k,d){try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}}
 var vp=read('fnv-prefs',{}),bp=read('snk-prefs',{}),root=document.getElementById('strip');
+function reloadPrefs(){vp=read('fnv-prefs',{});bp=read('snk-prefs',{})}
 try{venue=localStorage.getItem('fsn-last-venue')==='karaoke'?1:0}catch(e){}
 function wet(){return /rain|storm|drizzle/.test(WORLD.weather())}
 function music(){SCORE.set({scene:0,door:venue,wet:wet(),level:WORLD.sound()})}
@@ -22,16 +24,20 @@ var LINES=['“Is this the video shop? Could you tell Gus I’m five minutes awa
  '“They’re playing our song on KPLK.” The caller holds the phone up to the radio.',
  '“Tell Rhonda to save me a seat. The bus is just pulling in.”',
  '“You found my scarf? Oh, you’re outside. I’ll try the shop.”'];
-function ringing(){return WORLD.odd('phone')}
+function ringWindowKey(d){d=d||new Date();return d.getFullYear()+'-'+d.getMonth()+'-'+d.getDate()+'-'+d.getHours()}
+function ringing(){return WORLD.odd('phone')&&answeredRingKey!==ringWindowKey()}
+function onStreetVista(){var v=stripView&&stripView.view?stripView.view():0;return v!==2&&v!==5&&v!==6&&v<9}
 function phone(){
+ armed=0;
  if(SCORE.stopCue)SCORE.stopCue('ring');
- if(ringing()){var d=new Date();SCORE.cue('tap');WORLD.log('phone','Answered the payphone at '+WORLD.stamp(d).time.toLowerCase());UI.say(root,LINES[(d.getDate()+d.getMonth())%LINES.length],'Payphone',9000);return}
+ if(ringing()){var d=new Date();answeredRingKey=ringWindowKey(d);SCORE.cue('tap');WORLD.log('phone','Answered the payphone at '+WORLD.stamp(d).time.toLowerCase());UI.say(root,LINES[(d.getDate()+d.getMonth())%LINES.length],'Payphone',9000);return}
  var tuned=SCORE.toggle();
  UI.say(root,tuned?'The request line clicks on. Marv is back on air.':'The radio goes quiet. You can hear the lake from here.','KPLK 1340 AM',4000)
 }
-setInterval(function(){if(ringing()&&!document.hidden)SCORE.cue('ring')},12000);
+var ringIv=setInterval(function(){if(ringing()&&onStreetVista()&&!document.hidden)SCORE.cue('ring')},12000);
 function visit(i){
  if(i===2){phone();return}
+ armed=0;
  if(leaving)return;leaving=true;venue=i;music();SCORE.cue('door');
  setTimeout(function(){FSN.go(i?'karaoke':'video')},120)
 }
@@ -42,14 +48,14 @@ function back(){
  var st=WORLD.stamp(),items=WORLD.tonight(),words={rent:'Rented',sang:'Sang'};
  var list=items.length?'<ul>'+items.map(function(it){return words[it.k]?'<li><b>'+words[it.k]+'</b>  '+UI.esc(it.t)+'</li>':'<li class="lr-note">'+UI.esc(it.t)+'</li>'}).join('')+'</ul>':'<p>A quiet night. You walked the strip and looked in the windows.</p>';
  var fc=(vp.sky||'town')==='town'?' The Courier says '+FORECAST[WORLD.forecast()]+' tomorrow.':'';
- UI.say(root,'<h4>'+st.day+'  ·  '+st.wx+'</h4>'+list+'Out at '+st.time.toLowerCase()+'.'+fc+'<small>Press BACK again to go home  ·  any other button to stay</small>','Night log',6000)
+ UI.say(root,'<h4>'+st.day+'  ·  '+st.wx+'</h4>'+list+'Out at '+st.time.toLowerCase()+'.'+fc+'<small>Press BACK again to go home  ·  any other button to stay</small>','Night log',6000,{html:true})
 }
 var FORECAST={clear:'clear skies',cloudy:'a few clouds',overcast:'grey skies',fog:'fog off the lake',drizzle:'drizzle',rain:'rain',storm:'storms',snow:'snow'};
 var stripView=roomView(root,0,'The Strip',[
  {door:true,at:[700,640],flat:[616,539],title:function(){return vp.storeName||'Friday Night Video'},sub:''},
  {door:true,at:[1465,640],flat:[1358,539],title:function(){return bp.barName||'Saturday Night Karaoke'},sub:''},
  {at:[1800,560],flat:[1790,560],title:'The payphone',sub:function(){return ringing()?'It’s ringing.':SCORE.tuned()?'KPLK 1340 AM  ·  Turn radio off':'KPLK 1340 AM  ·  Turn radio on'},pin:'Payphone',exit:true}
-],venue,visit,back,change,{car:function(){SCORE.cue('car')},calm:function(){return vp.atmos==='calm'||vp.atmos==='light'}});
+],venue,visit,back,change,{updated:function(){reloadPrefs();music()},car:function(dir){SCORE.cue('car',dir)},calm:function(){return vp.atmos==='calm'||vp.atmos==='light'}});
 UI.screen();
 // a new day in Pell Lake: its card, once, the first time you arrive after 5am
 var WEEKDAYS=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'],
@@ -77,17 +83,24 @@ function dayCard(){
 var walkSeen=false;
 function passing(){
  var on=WORLD.walker()>=0;
- if(on&&!walkSeen&&!carding&&!document.hidden){walkSeen=true;SCORE.cue('collar')}
+ if(on&&!walkSeen&&!carding&&onStreetVista()&&!document.hidden){walkSeen=true;SCORE.cue('collar')}
  if(!on)walkSeen=false;
 }
-setInterval(passing,2000);
+var passIv=setInterval(passing,2000);
 dayCard();
-function sky(){stripView.refresh();music()}
-music();WORLD.watch(sky);
-function sound(){var lv=WORLD.cycleSound();music();stripView.message(WORLD.soundWords[lv],1400)}
+function sky(){reloadPrefs();stripView.refresh();music();SCORE.mix()}
+music();var stopWatch=WORLD.watch(sky);
+if(window.addEventListener){
+ window.addEventListener('storage',function(){reloadPrefs();stripView.paint();stripView.redrawSigns()});
+ window.addEventListener('pageshow',function(){leaving=false});
+}
+function sound(){var lv=WORLD.cycleSound();reloadPrefs();music();stripView.message(WORLD.soundWords[lv],1400)}
 document.addEventListener('keydown',function(e){var k=e.keyCode;if(e.repeat)return;SCORE.start();if(k===406||k===66||k===77){sound();e.preventDefault();return}if(armed&&Date.now()-armed>=6000)armed=0;if(armed&&k!==10009&&k!==27&&k!==8){armed=0;UI.unsay(root);e.preventDefault();return}if(k!==10009&&k!==27&&k!==8)UI.unsay(root);if(!stripView.key(k))return;e.preventDefault()});
 document.addEventListener('click',function(){SCORE.start()});
-try{tizen.tvinputdevice.registerKey('ColorF3Blue')}catch(e){}
+function disposeAll(){clearInterval(ringIv);clearInterval(passIv);if(stopWatch)stopWatch();stripView.destroy();SCORE.close()}
+window.pellDispose=disposeAll;
+window.addEventListener('pagehide',function(e){if(!e.persisted)disposeAll()});
+['ColorF3Blue','MediaPlay','MediaPlayPause'].forEach(function(k){try{tizen.tvinputdevice.registerKey(k)}catch(e){}});
 FSN.ackBoot('street',APP_VERSION);
 })();
 </script></body></html>

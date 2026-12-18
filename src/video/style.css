@@ -409,7 +409,7 @@ body.night .logo { z-index: 6; box-shadow: 0 4px 0 #8f1424, 0 0 18px #ff3b52, 0 
 /* ---------- the player ---------- */
 .player { position: fixed; z-index: 60; top: 0; left: 0; right: 0; bottom: 0; background: #000; color: #fff; overflow: hidden; }
 .player.av { background: transparent; }
-body.av-active .store, body.av-active .night-veil { display: none !important; }
+body.av-active .store, body.av-active .night-veil, body.av-active #foyer { display: none !important; }
 .p-stage, .p-stage > * { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
 .p-stage video, .p-stage canvas { object-fit: contain; background: #000; }
 .p-vhs { position: absolute; top: 0; left: 0; right: 0; bottom: 0; pointer-events: none; display: none; overflow: hidden;
@@ -1799,3 +1799,17 @@ body.night .logo { box-shadow: 0 0 0 2px rgba(241,228,194,.25), 0 0 34px rgba(24
  }
 }
 @keyframes rackLabels {from {opacity:0} to {opacity:1}}
+
+/* Screen-printed case stock, reservations and the clerk's index cards. */
+.vback .tape-stock {font: .82em/1.25 var(--lr-ui);letter-spacing:.055em;color:#f5d390;border-bottom:1px solid #e5c890aa;margin:0 0 4%;padding-bottom:2%}
+.panel.terminal .clerk-head:before {content:"FNV / STOCK ENQUIRY";color:#f8cb81;display:block;font: 1em var(--lr-ui);letter-spacing:.08em;margin-right:1em}
+.panel.terminal .field {border:0;border-bottom:3px solid #9bd49c;box-shadow:inset 0 0 8px #081616}
+.panel.ledger .pick:not(.focused),.panel.counter-notes .pick:not(.focused) {background:#efe1bb repeating-linear-gradient(transparent 0 31px,#73634622 31px 32px);color:#33282b;text-shadow:none;border:2px solid #a78e69;box-shadow:3px 4px 0 #11171b}
+.panel.counter-notes .pick:not(.focused) .why,.panel.ledger .pick:not(.focused) .why {color:#883c2e;border-bottom:2px solid #8b4237}
+.panel.counter-notes .pick:not(.focused) .pn,.panel.ledger .pick:not(.focused) .pn,.panel.counter-notes .pick:not(.focused) .pt,.panel.ledger .pick:not(.focused) .pt {color:#322927}
+.panel[aria-label="Front desk"],.panel[aria-label="Outside"],.panel[aria-label="Back office"] {border:5px double #ac9975;border-left:18px solid #853a32;box-shadow:inset 5px 0 #302a2b,0 0 0 4px #281e1b,10px 12px 0 #100e1766}
+.panel .receipt {border:0;border-top:4px dashed #7e6a52;border-bottom:4px dashed #7e6a52;box-shadow:5px 6px #241e22}
+.fixture[data-rack="hold"] .hold-slip {background:#efe0b8;color:#482720;border-top:2px solid #bf634c;border-bottom:2px solid #bf634c}
+.fixture[data-rack="cw"] .tape .prog {height:9%;background:#17191d;border:2px solid #ac9e7c}
+.fixture[data-rack="cw"] .prog i {background:#e8ba67}
+.fixture[data-rack="staff"] .tape .cover {border-bottom:4px solid #edc575}

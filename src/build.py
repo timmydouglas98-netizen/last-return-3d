@@ -249,6 +249,10 @@ def main():
 
     # 2. Shared Strip Mall hub (app/street.html)
     street_src = read("street/street.html")
+    # Only the street carries field audio. No fetch or decoder on a venue switch.
+    ambience = [base64.b64encode((HERE / "street/audio" / (name + ".mp3")).read_bytes()).decode()
+                for name in ("Howling_wind", "Swale")]
+    street_src = replace_once(street_src, "/* FIELD_AUDIO */", "var FIELD_AUDIO=" + json.dumps(ambience) + ";", "street")
     street_ver = extract_version(street_src, "street/street.html")
     street = replace_once(street_src, "/* @@SHARED_FONTS@@ */", fonts_css, "street/street.html")
     street = replace_once(street, "/* @@SHARED_VENUE_BRIDGE@@ */", venue_bridge_js, "street/street.html")

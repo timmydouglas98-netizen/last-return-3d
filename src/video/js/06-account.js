@@ -12,7 +12,7 @@
     return timeoutP(req.catch(function (e) { if (e && e.name === "AbortError") throw new Error("Stremio took too long to answer."); throw e; }), ms || 9000, ctl)
       .then(function (j) { if (j.error) { var er = new Error(j.error.message || "Stremio said no."); er.stremio = true; er.code = j.error.code; throw er; } return j.result; });
   }
-  function saveAccount(key) { account = { authKey: key }; save("fnv-auth", account); updateCounter(); }
+  function saveAccount(key) { accountGen++; account = { authKey: key }; save("fnv-auth", account); updateCounter(); }
 
   // Taking a tape off Continue Watching rewinds it, the same thing Stremio's own "dismiss" does, so it stays off on every device.
   // The box keeps an Undo button until you pick up something else.
@@ -92,10 +92,26 @@
     if (c.extraRequired && c.extraRequired.length) return false;
     return !(c.extra || []).some(function (e) { return e && e.isRequired; });
   }
-  function loadAddonAisles() {
-    var mine = account.authKey;
+  var accountGen = 0;
+  function clearAccountState() {
+    accountGen++;
+    progressMap = {}; save("fnv-progress", progressMap);
+    try { localStorage.removeItem("fnv-shelves"); } catch (e) {}
+    libRaw = {}; installedAddons = [];
+    account = null; accountInfo = ""; save("fnv-auth", null); extraAisles = []; roleItems = { day: [], night: [], back: [] }; catalogChoices = []; clearCopyCache(); staffConnected = false; prefs.staffSeen = false; save("fnv-prefs", prefs);
+    items.forEach(function (it) {
+      it.aisles = it.aisles.filter(function (a) { return a !== "cw" && a !== "lib" && a !== "staff" && a.indexOf("addon") !== 0; });
+      it.progress = 0; it.videoId = ""; it.seen = false;
+    });
+    if (["cw", "lib", "staff"].indexOf(aisle) !== -1 || aisle.indexOf("addon") === 0) aisle = "new";
+  }
+  function loadAddonAisles(gen) {
+    var mine = account && account.authKey;
+    if (!mine) return Promise.resolve({ addons: 0, staff: false });
+    if (gen === undefined) gen = accountGen;
+    function stale() { return gen !== accountGen || !account || account.authKey !== mine; }
     return api("addonCollectionGet", { type: "AddonCollectionGet", authKey: mine, update: true }).then(function (res) {
-      if (!account || account.authKey !== mine) return { addons: 0, staff: false };
+      if (stale()) return { addons: 0, staff: false };
       var addons = (res && res.addons) || [];
       installedAddons = addons;
       clearCopyCache();
@@ -125,11 +141,13 @@
               // a clerk's list or the back room: stocked, but never shown as an aisle
               var ch = choices[choices.length - 1];
               jobs.push(fetchList(base + "/catalog/" + c.type + "/" + encodeURIComponent(c.id) + ".json").then(function (j) {
+                if (stale()) return;
                 var ms = (j && j.metas) || []; ch.n = ms.length; ch.fail = false;
-                ms.forEach(function (mt) { var it = fromMeta(mt); if (!it.id || !it.name) return; it.type = mt.type || c.type; var ex = add(it, null); if (!ex.fromList) ex.fromList = nm; roles[role].push(ex); });
+                ms.forEach(function (mt) { var it = fromMeta(mt); if (!it.id || !it.name) return; it.type = mt.type || c.type; var ex = add(it, null); if (!ex.fromList) ex.fromList = nm; if (roles[role]) roles[role].push(ex); });
               }, function (e) {
+                if (stale()) return;
                 ch.fail = true; diag.addonFail(m.name || "Add-on", "list " + nm, e);
-                (roleItems[role] || []).forEach(function (x) { if (x.fromList === nm) roles[role].push(x); });   // keep what it had
+                (roleItems[role] || []).forEach(function (x) { if (x.fromList === nm && roles[role]) roles[role].push(x); });   // keep what it had
               }));
               return;
             }
@@ -145,15 +163,17 @@
           var cbase = base + "/catalog/" + c.type + "/" + encodeURIComponent(c.id);
           var pages = (c.extra || []).some(function (e) { return e && e.name === "skip"; }) || (c.extraSupported || []).indexOf("skip") !== -1;
           jobs.push(fetchList(cbase + ".json").then(function (j) {
+            if (stale()) return;
             var metas = (j && j.metas) || [];
             restock(key, metas, c.type);
             if (choice) { choice.n = metas.length; choice.more = pages && metas.length >= 50; choice.fail = false; }
             if (pages && metas.length) pager[key] = { type: c.type, tail: 1e6, feeds: [{ base: cbase, extras: "", skip: metas.length, start: 0, done: false, pages: 1, fails: 0 }] };
             else delete pager[key];
-          }, function (err) { if (choice) choice.fail = true; diag.addonFail(m.name || "Add-on", "aisle " + (c.name || c.id), err); }));
+          }, function (err) { if (stale()) return; if (choice) choice.fail = true; diag.addonFail(m.name || "Add-on", "aisle " + (c.name || c.id), err); }));
       });
       extraAisles = extras;
       return Promise.all(jobs).then(function () {
+        if (stale()) return { addons: 0, staff: false };
         items.forEach(function (it) { it.aisles = it.aisles.filter(function (a) { return (a !== "staff" && a.indexOf("addon") !== 0) || wanted[a]; }); });
         Object.keys(pager).forEach(function (k) { if (k.indexOf("addon") === 0 && !wanted[k]) delete pager[k]; });
         roleItems = roles; catalogChoices = choices;
@@ -165,8 +185,10 @@
   var firstShelves = true;   // the first time your tapes arrive, the store opens on Continue Watching
   function refreshAccount(announce) {
     if (!account) return Promise.resolve();
+    var mine = account.authKey, gen = ++accountGen;
     $("status").textContent = "Pulling your tapes…";
-    return Promise.all([loadLibrary(), loadAddonAisles()]).then(function (r) {
+    return Promise.all([loadLibrary(), loadAddonAisles(gen)]).then(function (r) {
+      if (gen !== accountGen || !account || account.authKey !== mine) return;
       staffConnected = !!r[1].staff;
       if (!!prefs.staffSeen !== staffConnected) { prefs.staffSeen = staffConnected; save("fnv-prefs", prefs); }
       setTimeout(saveSnapshot, 0);
@@ -179,9 +201,10 @@
       $("status").textContent = "Welcome back · your tapes are on the shelves";
       diag.account = { ok: true, t: Date.now(), info: accountInfo };
     }, function (e) {
+      if (gen !== accountGen) return;
       diag.account = { ok: false, t: Date.now() }; diag.err("Your Stremio account didn't load", e);
       // only Stremio itself saying the sign-in is no good signs you out (not a hotel wi-fi page or a garbled answer)
-      if (e && e.stremio && (e.code === 1 || /auth|session|token/i.test(e.message))) { account = null; save("fnv-auth", null); updateCounter(); }
+      if (e && e.stremio && (e.code === 1 || /auth|session|token/i.test(e.message))) { clearAccountState(); updateCounter(); }
       $("status").textContent = "Couldn't pull your tapes just now · try Refresh at the front desk";
       tagSpecial(); renderAll(true);
     });
@@ -202,8 +225,9 @@
     }
     linkSignIn(backFn);
   }
-  function linkSignIn(onBack) {
+  function linkSignIn(onBack, renewCount) {
     var backFn = onBack || function () { frontDesk(0); };
+    var count = renewCount || 0;
     stopLinkPoll();
     openModal('<div class="panel"><div class="clerk-head"><div class="clerk-face" aria-hidden="true">?</div><p>Sign in to Stremio to stock your own shelves.</p></div>' +
       '<p class="note" id="linkMsg">Getting a sign-in code…</p><div class="actions">' +
@@ -211,7 +235,7 @@
     modal.backFn = backFn;
     var view = modal && modal.seq;
     timeoutP(getJSON(LINK + "create?type=Create", 8000), 9000).then(function (j) {
-      var r = j.result || j;
+      var r = (j && j.result) || j;
       if (!r || !r.code) throw new Error("no code");
       if (!sameView(view)) return;
       var link = r.link || ("https://link.stremio.com/" + r.code);
@@ -222,8 +246,17 @@
         '<p class="note" id="linkMsg">Waiting for you… the code lasts 5 minutes.</p><div class="actions">' +
         '<button class="btn" data-m="email">Use email and password</button><button class="btn" data-m="close">Not now</button></div></div>', backFn);
       modal.backFn = backFn;
+      var codeView = modal && modal.seq;
       linkPoll = setInterval(function () {
-        if (Date.now() > linkExpiry) { stopLinkPoll(); linkSignIn(backFn); return; }
+        if (!sameView(codeView)) { stopLinkPoll(); return; }
+        if (Date.now() > linkExpiry) {
+          stopLinkPoll();
+          if (count < 2) { linkSignIn(backFn, count + 1); return; }
+          openModal('<div class="panel"><div class="clerk-head"><div class="clerk-face" aria-hidden="true">?</div><p>That sign-in code expired.</p></div>' +
+            '<div class="actions"><button class="btn primary" data-m="relink">Get a new code</button><button class="btn" data-m="email">Use email and password</button><button class="btn" data-m="close">Not now</button></div></div>', backFn);
+          modal.backFn = backFn;
+          return;
+        }
         var poll = linkPoll;
         getJSON(LINK + "read?type=Read&code=" + encodeURIComponent(r.code), 6000).then(function (rj) {
           if (!linkPoll || linkPoll !== poll || !rj || !rj.result || !rj.result.authKey) return;
@@ -237,11 +270,13 @@
     });
   }
   function finishSignIn(key, fromLink) {
+    var view = modal && modal.seq;
     var m = $("linkMsg"); if (m) m.textContent = "Signing you in…";
     var p = fromLink ? api("loginWithToken", { type: "LoginWithToken", token: key }).then(function (r) { return (r && r.authKey) || key; }, function () { return key; })
                      : Promise.resolve(key);
     p.then(function (k) {
-      saveAccount(k); sfx("chime"); closeModal(); refreshAccount(true).then(welcomeCard);
+      if (view && !sameView(view)) return;
+      saveAccount(k); sfx("chime"); closeModal(); refreshAccount(true).then(function () { if (account && account.authKey === k) welcomeCard(); });
     });
   }
   var emailLoginBusy = false;
@@ -279,15 +314,7 @@
   function signOut() {
     var key = account && account.authKey;
     if (key) api("logout", { type: "Logout", authKey: key }).catch(function () {});
-    progressMap = {}; save("fnv-progress", progressMap);
-    try { localStorage.removeItem("fnv-shelves"); } catch (e) {}
-    libRaw = {}; installedAddons = [];
-    account = null; accountInfo = ""; save("fnv-auth", null); extraAisles = []; roleItems = { day: [], night: [], back: [] }; catalogChoices = []; clearCopyCache(); staffConnected = false; prefs.staffSeen = false; save("fnv-prefs", prefs);
-    items.forEach(function (it) {
-      it.aisles = it.aisles.filter(function (a) { return a !== "cw" && a !== "lib" && a !== "staff" && a.indexOf("addon") !== 0; });
-      it.progress = 0; it.videoId = ""; it.seen = false;
-    });
-    if (["cw", "lib", "staff"].indexOf(aisle) !== -1 || aisle.indexOf("addon") === 0) aisle = "new";
+    clearAccountState();
     closeModal(); renderAll(); $("status").textContent = "Signed out · see you next time"; toast("Signed out. Your lists come back when you sign in again.", 3500);
   }
 
@@ -475,7 +502,7 @@
     });
     var p = !live ? Promise.resolve(local) : Promise.all(["movie", "series"].map(function (t) {
       return getJSON(CINEMETA + "/catalog/" + t + "/top/search=" + encodeURIComponent(q) + ".json", 7000)
-        .then(function (j) { return (j.metas || []).map(function (m) { var it = fromMeta(m); it.type = t; return add(it); }); }, function () { return []; });
+        .then(function (j) { return ((j && j.metas) || []).map(function (m) { var it = fromMeta(m); if (!it.id || !it.name) return null; it.type = t; return add(it); }).filter(Boolean); }, function () { return []; });
     })).then(function (r) {
       var seen = {}, out = [];
       local.concat(r[0], r[1]).forEach(function (it) { if (it && !seen[it.id]) { seen[it.id] = 1; out.push(it); } });
@@ -631,7 +658,7 @@
       ? "Automatic" + (curS ? " (" + curS.aisle + " now)" : "")
       : ({ off: "Off", halloween: "Halloween Horror", holiday: "Holiday Hits", winter: "Winter Warmers", summer: "Lake Summer", date: "Date Night" }[deco] || "Automatic");
     var wxLabel = m === "town" ? "Pell Lake's own" : m === "live" ? "Your real weather" + (p ? " · " + esc(p.name) : "") :
-      { clear: "Always clear", fog: "Always foggy", drizzle: "Always drizzly", rain: "Always raining", snow: "Always snowing", storm: "Always stormy" }[m];
+      ({ clear: "Always clear", cloudy: "Always cloudy", overcast: "Always overcast", fog: "Always foggy", drizzle: "Always drizzly", rain: "Always raining", snow: "Always snowing", storm: "Always stormy" }[m] || "Pell Lake's own");
     openModal('<div class="panel" role="dialog" aria-label="Outside"><div class="clerk-head"><div class="clerk-face" aria-hidden="true">·</div><p>' + now + "</p></div>" +
       (m === "live" ? '<div class="desk-side"><label for="wxPlace">Your suburb or town (for your real weather)</label>' +
       '<input class="field" id="wxPlace" data-m="input" data-submit="wxsave" value="' + esc(p && !p.auto ? p.name : "") + '" maxlength="40" placeholder="' + esc(p ? p.name : "e.g. Marquette, MI") + '">' +
@@ -674,13 +701,18 @@
       '<div class="actions"><button class="btn" data-m="office">Keep everything</button><button class="btn primary" data-m="resetyes">Yes, reset this TV</button></div></div>', function () { backOffice(0); });
   }
   function resetTV() {
+    var key = account && account.authKey;
+    if (key) api("logout", { type: "Logout", authKey: key }).catch(function () {});
     try {
       // Keys on disk carry the build's "lr2-" prefix (see isolated() in build.py), and getItem/setItem/removeItem add it
       // for us, so list the real keys, keep this app's store keys, and hand removeItem the bare name.
       var mine = [];
-      for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && (k.indexOf("lr2-fnv-") === 0 || k === "lr2-lr-night")) mine.push(k.slice(4)); }
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (k && (k.indexOf("lr2-fnv-") === 0 || k === "lr2-lr-night" || k === "lr2-lr-night-prev" || k === "lr2-lr-day" || k === "lr2-pell-kplk" || k === "lr2-pell-art")) mine.push(k.slice(4));
+      }
       mine.forEach(function (k) { localStorage.removeItem(k); });
-      localStorage.removeItem("lr-night");
+      ["lr-night", "lr-night-prev", "lr-day", "pell-kplk", "pell-art"].forEach(function (k) { localStorage.removeItem(k); });
     } catch (e) {}
     toast("Resetting…", 2000);
     setTimeout(function () { if(window.PellHost)window.PellHost.go("video");else location.reload(); }, 600);
@@ -784,7 +816,7 @@
   }
 
   // ---------- demo loop screensaver ----------
-  var lastInput = Date.now(), demoOn = false, demoT = null, demoTrailerT = null;
+  var lastInput = Date.now(), demoOn = false, demoMuted = true, demoT = null, demoTrailerT = null;
   var IDLE_MS = 180000;
   var DEMO_MAX_MS = 30 * 60000, demoStart = 0;
   function startDemo() {
@@ -818,6 +850,9 @@
       if (prefs.trailers && !isLight() && m.trailers.length) demoTrailerT = setTimeout(function () {
         if (!current()) return;
         var hr = new Date().getHours(), hush = !prefs.sound || hr >= 22 || hr < 7;   // no trailer sound late at night
+        demoMuted = hush;
+        if (!hush) stopHum();
+        if (typeof storeMusic === "function") storeMusic();
         $("dFrame").innerHTML = ytHTML(m.trailers[0], { mute: hush, loop: true, title: "Trailer: " + it.name });
         ytWatch($("dFrame").querySelector("iframe"));
       }, 2500);
@@ -826,10 +861,12 @@
   }
   var demoSeq = 0;
   function stopDemo() {
-    demoOn = false; demoSeq++; clearTimeout(demoT); clearTimeout(demoTrailerT);
+    demoOn = false; demoMuted = true; demoSeq++; clearTimeout(demoT); clearTimeout(demoTrailerT);
     var d = $("demo"); d.hidden = true; d.innerHTML = "";
     pruneYtFrames();
     lastInput = Date.now(); applyFocus(true);
+    if (prefs.sound && !P && !sleepHold && !hum) startHum(true);
+    if (typeof storeMusic === "function") storeMusic();
     if (typeof updateClockState === "function") updateClockState();
   }
   function noteInput(e) {

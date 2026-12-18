@@ -9,7 +9,7 @@ function parseDescIntroSec(desc) {
   var tsRe = /\b(\d+):(\d{2})(?::(\d{2}))?\b/;
   // only markers that mean "the singing starts here". A Chorus (or Bridge) chapter isn't the first vocal: the verse
   // before it may simply not be marked, so it's only used when it comes straight after an Intro chapter (below).
-  var vocalRe = /\b(vocals?|verse(?:\s*\d+)?|lyrics?\s+(?:start|begin)s?|song\s+starts?|starts?|begins?|singing)\b/i;
+  var vocalRe = /\b(vocals?|verse(?:\s*\d+)?|lyrics?\s+(?:start|begin)s?|song\s+(?:start|begin)s?|singing)\b/i;
   var introRe = /\b(intro|count[\s-]?in|countdown|music\s+intro|instrumental\s+intro)\b/i;
   var chapters = [];
   var i, line, m, sec;
@@ -30,7 +30,7 @@ function parseDescIntroSec(desc) {
     chapters.push({ sec: sec, line: line });
     // a chapter labelled just "Song" (e.g. "0:09 Song") marks the start too; "song" inside a sentence doesn't
     var label = line.replace(tsRe, "").replace(/[^a-z]+/gi, " ").trim().toLowerCase();
-    if (sec > 0 && sec <= 60 && (vocalRe.test(line) || label === "song")) {
+    if (sec > 0 && sec <= 60 && (vocalRe.test(line) || label === "song" || label === "start" || label === "begin")) {
       return sec;
     }
   }
@@ -62,7 +62,7 @@ function nearestDurDiff(vDur, candDurs) {
 function rankVideos(list, song, mode, candDurs) {
   var normFn = typeof norm === "function"
     ? norm
-    : function (s) { return String(s || "").toLowerCase().replace(/\(.*?\)|\[.*?\]/g, " ").replace(/&/g, " and ").replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim(); };
+    : function (s) { return String(s || "").toLowerCase().replace(/\(.*?\)|\[.*?\]/g, " ").replace(/&/g, " and ").replace(/[^a-z0-9\u00c0-\u024f\u0370-\u052f\u0590-\u06ff\u0900-\u097f\u0e00-\u0e7f\u1100-\u11ff\u3040-\u30ff\u3130-\u318f\u3400-\u9fff\uac00-\ud7af]+/g, " ").replace(/\s+/g, " ").trim(); };
   var cleanTitleFn = typeof cleanTitle === "function"
     ? cleanTitle
     : function (t) { return String(t || "").replace(/\s*\((?!I've).*?\)\s*/g, " ").replace(/^\.+/, "").trim() || String(t || ""); };
@@ -75,14 +75,15 @@ function rankVideos(list, song, mode, candDurs) {
     ? /\b(cover|live|remix|reaction|tutorial|lesson|piano|guitar|slowed|sped|8d|nightcore|lower key|higher key|drum|bass only)\b/
     : /\b(cover|live|remix|reaction|tutorial|lesson|karaoke|instrumental|slowed|sped|8d|nightcore|lyrics?)\b/;
   var want = /\b(instrumental|karaoke|backing|minus one|no vocals)\b/;
-  function low(x) { return String(x).toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim(); }
+  // Preserve qualifiers like (Instrumental) while retaining Unicode word boundaries.
+  function low(x) { return normFn(String(x || "").replace(/[()[\]]/g, " ")); }
   function matchWord(hay, needle) {
     if (!hay || !needle) return false;
     return new RegExp("(^|\\s)" + needle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(\\s|$)").test(hay);
   }
   var hasCandDurs = (typeof candDurs === "number" && candDurs > 0) ||
     (Array.isArray(candDurs) && candDurs.some(function (x) { return typeof x === "number" && x > 0; }));
-  var artFull = low(song.a), art = low(firstArtistFn(song.a)), seen = {};
+  var artFull = low(song.a), art = low(firstArtistFn(song.a)), seen = Object.create(null);
   var cleanT = low(cleanTitleFn(song.t));
 
   return (list || []).filter(function (v) {
@@ -90,7 +91,7 @@ function rankVideos(list, song, mode, candDurs) {
     seen[v.id] = 1;
     return true;
   }).map(function (v) {
-    var full = low(v.title), t = full.replace(cleanT, " ");
+    var full = low(v.title), t = cleanT ? full.replace(cleanT, " ") : full;
     var d = nearestDurDiff(v.dur, candDurs);
     var sc = d * 1.5 + (v.rank || 0) * 0.4;
     var ch = low(v.ch);
@@ -102,7 +103,7 @@ function rankVideos(list, song, mode, candDurs) {
 
     if (bad.test(t)) sc += 40;
     if (mode === "back" && !want.test(t)) sc += 60;
-    if (full.indexOf(cleanT) === -1 && full.indexOf(nt) === -1) sc += 30;
+    if ((cleanT && full.indexOf(cleanT) === -1) && (!nt || full.indexOf(nt) === -1)) sc += 30;
 
     if (mode === "band") {
       if (isTopic) sc -= 20;
@@ -149,8 +150,12 @@ function fitTwoPointShift(pts, minSpanSec, maxSlope) {
 function addDriftPoint(pts, t, off, dir) {
   var out = Array.isArray(pts) ? pts.slice() : [];
   var pt = { t: t, off: off, dir: dir > 0 ? 1 : dir < 0 ? -1 : 0 };
-  if (out.length && Math.abs(t - out[out.length - 1].t) <= 15) out[out.length - 1] = pt;
-  else out.push(pt);
+  var replaced = false;
+  for (var i = out.length - 1; i >= 0; i--) {
+    if (Math.abs(t - out[i].t) <= 15) { out[i] = pt; replaced = true; break; }
+  }
+  if (!replaced) out.push(pt);
+  out.sort(function (a, b) { return a.t - b.t; });
   return out;
 }
 

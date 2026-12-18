@@ -298,7 +298,10 @@ input.field:focus { background: #fff; border-color: var(--ink); }
     if (id === "00") return s.y >= 2000 && s.y < 2010; return s.y >= 2010;
   }
   function tabSongs(id) {
-    var l = SONGS.filter(function (s) { return inTab(s, id); }).sort(function (a, b) { return norm(a.t) < norm(b.t) ? -1 : 1; });
+    var l = SONGS.filter(function (s) { return inTab(s, id); }).sort(function (a, b) {
+      var xa = norm(a.t), xb = norm(b.t);
+      return xa < xb ? -1 : xa > xb ? 1 : 0;
+    });
     if (id === "h") l.unshift(HOUSE_SONG);
     return l;
   }
@@ -308,7 +311,12 @@ input.field:focus { background: #fff; border-color: var(--ink); }
   // Slips travel through ntfy.sh, a free public relay that needs no account. Everything is scrambled first
   // (NaCl secretbox) with a key that only lives in the QR code, so the relay only ever carries gibberish.
   var RELAY_DEFAULT = "https://ntfy.sh";
-  function relayBase() { try { return localStorage.getItem("snk-relay") || RELAY_DEFAULT; } catch (e) { return RELAY_DEFAULT; } }
+  function relayBase() {
+    try {
+      var u = String(localStorage.getItem("snk-relay") || "").trim().replace(/\/+$/, "");
+      return /^https:\/\/[^\/\s]+(?:\/.*)?$/i.test(u) ? u : RELAY_DEFAULT;
+    } catch (e) { return RELAY_DEFAULT; }
+  }
   function b64(u8) { var s = ""; for (var i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); }
   function unb64(str) {
     str = String(str).replace(/-/g, "+").replace(/_/g, "/"); while (str.length % 4) str += "=";
@@ -336,7 +344,12 @@ input.field:focus { background: #fff; border-color: var(--ink); }
     for (var i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
     return u;
   }
-  function fromBytes(u) { var s = ""; for (var i = 0; i < u.length; i++) s += String.fromCharCode(u[i]); return decodeURIComponent(escape(s)); }
+  function fromBytes(u) {
+    if (typeof TextDecoder !== "undefined") {
+      try { return new TextDecoder("utf-8").decode(u); } catch (e) {}
+    }
+    var s = ""; for (var i = 0; i < u.length; i++) s += String.fromCharCode(u[i]); return decodeURIComponent(escape(s));
+  }
   function seal(obj, key) {
     var nonce = nacl.randomBytes(24), box = nacl.secretbox(toBytes(JSON.stringify(obj)), nonce, key), out = new Uint8Array(24 + box.length);
     out.set(nonce); out.set(box, 24); return b64(out);
@@ -357,7 +370,7 @@ input.field:focus { background: #fff; border-color: var(--ink); }
   }
   // keeps one listening connection open, and reopens it (catching up on anything missed) when it drops
   function relayListen(topic, key, onMsg, onState) {
-    var es = null, seen = {}, seenOrder = [], nowSec = Math.floor(Date.now() / 1000), last = nowSec, dead = false, retry = null, delay = 5000;
+    var es = null, seen = Object.create(null), seenOrder = [], nowSec = Math.floor(Date.now() / 1000), last = Math.max(0, nowSec - 15), dead = false, retry = null, delay = 5000;
     var stateKey = "snk-relay-" + topic;
     function markSeen(k) {
       if (!k || seen[k]) return;
@@ -389,21 +402,25 @@ input.field:focus { background: #fff; border-color: var(--ink); }
     function open() {
       if (dead) return;
       try { es = new EventSource(relayBase() + "/" + topic + "/sse?since=" + last); } catch (e) { onState(false); retry = setTimeout(open, delay); delay = Math.min(40000, delay * 2); return; }
-      es.onopen = function () { delay = 5000; onState(true); };
+      es.onopen = function () { if (dead) return; delay = 5000; onState(true); };
       es.onmessage = function (e) {
+        if (dead) return;
         var d; try { d = JSON.parse(e.data); } catch (x) { return; }
         if (!d || d.event !== "message" || !d.message) return;
         var nk = "n:" + String(d.message).slice(0, 32);
         if ((d.id && seen[d.id]) || seen[nk]) return;
+        var m = unseal(d.message, key);
+        if (!m || typeof m !== "object") return;
         if (d.id) markSeen(d.id);
         markSeen(nk);
         if (d.time && d.time > last) last = d.time;
         saveState();
-        var m = unseal(d.message, key);
-        // old slips left on the relay are ignored (ten minutes covers a phone whose clock runs a little off)
-        if (m && typeof m === "object" && typeof m.ts === "number" && Math.abs(Date.now() - m.ts) < 600000) onMsg(m);
+        // old slips left on the relay are ignored (10m past + 1m clock-ahead skew)
+        var age = Date.now() - m.ts;
+        if (typeof m.ts === "number" && age < 600000 && age > -60000) onMsg(m);
       };
       es.onerror = function () {
+        if (dead) return;
         onState(false); try { es.close(); } catch (x) {} clearTimeout(retry);
         var wait = Math.round(delay * (0.8 + Math.random() * 0.4));
         delay = Math.min(40000, delay * 2);
@@ -490,7 +507,8 @@ input.field:focus { background: #fff; border-color: var(--ink); }
     }
     if (s.q && s.q.length) {
       h += '<div class="k"' + (s.now ? ' style="margin-top:12px"' : "") + ">Up next</div><ol>" + s.q.map(function (q) { return "<li>" + esc(q.s) + "<small>" + esc(q.t) + " — " + esc(q.a) + "</small></li>"; }).join("") + "</ol>";
-      if (s.n > s.q.length) h += '<p class="sm">…and ' + (s.n - s.q.length) + " more.</p>";
+      var more = Math.max(0, (+s.n || 0) - s.q.length);
+      if (more > 0) h += '<p class="sm">…and ' + more + " more.</p>";
     } else if (!s.now) h += '<div class="k">Up next</div><p class="sm" style="margin-bottom:0">Nobody on the list yet. Yours could be first.</p>';
     if (!s.key) h += '<p class="sm" style="margin-bottom:0">The TV’s jukebox key isn’t set yet, so only the house song will play. Tap Settings to send one.</p>';
     $("upnext").innerHTML = h; $("upnext").hidden = false;
@@ -523,7 +541,7 @@ input.field:focus { background: #fff; border-color: var(--ink); }
     var mine = asked;
     fetch("https://lrclib.net/api/search?q=" + enc(q)).then(function (r) { if (!r.ok) throw new Error("http"); return r.json(); }).then(function (list) {
       if (asked !== mine) return;
-      var seen = {}, out = [];
+      var seen = Object.create(null), out = [];
       (list || []).forEach(function (x) {
         if (x.instrumental || !(x.syncedLyrics || x.plainLyrics) || !x.trackName || !x.artistName) return;
         var k = norm(x.artistName) + "|" + norm(x.trackName), have = seen[k];
@@ -562,7 +580,11 @@ input.field:focus { background: #fff; border-color: var(--ink); }
     lset("snk-phone-name", name); slip.sent = true; btn.disabled = true; btn.textContent = "Handing it over…"; msg.textContent = "";
     var mine = slip;
     ask({ t: "req", singer: name, singer2: partner, mode: mode, song: { t: s.t, a: s.a, y: s.y || 0, house: !!s.house, d: /d/.test(s.f || ""), code: s.code || 0 } }, function (a) {
-      if (slip !== mine) { if (a.ok) toast("Got it, " + both + ". You’re number " + a.pos + " on the list."); return; }
+      if (slip !== mine) {
+        if (a.ok) toast("Got it, " + both + ". You’re number " + (+a.pos || 1) + " on the list.");
+        else toast(WHY[a.why] || WHY.bad, HOST, 5000);
+        return;
+      }
       if (!a.ok) { slip.sent = false; btn.disabled = false; btn.textContent = "Send it to " + HOST; msg.textContent = WHY[a.why] || WHY.bad; return; }
       btn.textContent = "On the list";
       var st = document.createElement("div"); st.className = "stamp"; st.innerHTML = "ON THE LIST<br>No. " + (+a.pos || 1); $("sheet").querySelector(".slip").appendChild(st);
@@ -616,10 +638,13 @@ input.field:focus { background: #fff; border-color: var(--ink); }
         if (el.getAttribute("data-orig")) el.textContent = el.getAttribute("data-orig");
         el._sentT = null;
       }, 900);
-      send({ t: "stage", cmd: cmd, dir: dir }).catch(function () {});
-      if (cmd === "cheer") toast("Sent a cheer to the stage!", "The bar", 1500);
-      else if (cmd === "sync") toast("Synced current lyric line.", "The bar", 1500);
-      else if (cmd === "swap") toast("Swapping to the next tape…", "The bar", 1800);
+      send({ t: "stage", cmd: cmd, dir: dir }).then(function () {
+        if (cmd === "cheer") toast("Sent a cheer to the stage!", "The bar", 1500);
+        else if (cmd === "sync") toast("Synced current lyric line.", "The bar", 1500);
+        else if (cmd === "swap") toast("Swapping to the next tape…", "The bar", 1800);
+      }).catch(function (err) {
+        toast(err && err.status === 429 ? WHY.busy : WHY.net, HOST, 4000);
+      });
     }
     else if (t.id === "forget") { ldel("snk-phone-pair"); try { history.replaceState(null, "", location.pathname); } catch (x) {} location.reload(); }
   });
@@ -629,13 +654,13 @@ input.field:focus { background: #fff; border-color: var(--ink); }
   // ---------- open up ----------
   function start() {
     pair = readPair();
-    if (!pair) { $("nopair").hidden = false; $("main").hidden = true; $("upnext").hidden = true; $("line").textContent = "Not joined to a bar"; return; }
-    $("nopair").hidden = true; $("main").hidden = false;
+    if (!pair) { $("cog").hidden = true; $("nopair").hidden = false; $("main").hidden = true; $("upnext").hidden = true; $("line").textContent = "Not joined to a bar"; return; }
+    $("cog").hidden = false; $("nopair").hidden = true; $("main").hidden = false;
     renderList();
     if (!window.EventSource) { $("line").textContent = "This browser can’t hold the line open"; return; }
     if (line) line.close();
+    lastHello = 0;
     line = relayListen(topicPh(), keyBytes, onTV, setLine);
-    lastHello = Date.now(); send({ t: "hello" }).catch(function () {});
   }
   window.addEventListener("hashchange", start);
   document.addEventListener("visibilitychange", function () {

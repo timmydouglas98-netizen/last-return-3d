@@ -320,3 +320,11 @@ html.calm #lyBreak { animation: none !important; }
 .card.slip .k, .card.receipt .k { color: #a8323e; text-shadow: none; }
 #binder{background:linear-gradient(90deg,#50222c,#863844 45%,#48212a 50%,#803444 55%,#5b2530);box-shadow:0 12px 0 #301924,0 22px 42px #100b0b}
 #scBook{background:repeating-linear-gradient(92deg,#473024,#5e3b29 98px,#42271b 100px,#372016 104px)}
+
+.card.request-board {border:10px double #956e50;background:#1b3532;color:#f9eac5;box-shadow:inset 0 0 0 3px #291d19,9px 12px 0 #100e18aa}
+.card.request-board .encore {border-block:2px dashed #aeac91;color:#f9d8a6;font:31px/1.4 var(--lr-ui);padding:12px 0;margin:12px 0}
+.card.request-board .qrow {padding-left:112px;border:0;border-left:12px solid #a54839}
+.card.request-board .qrow:not(.on) {color:#322323;text-shadow:none;background:#f1dfb7}
+.card.request-board .qrow small {color:#583d2c}
+.card.request-board .qrow b {border-right:2px dashed #9e6554;padding-right:13px}
+.card.request-board .qrow.on {color:#281d1e;text-shadow:none;background:#ffda76}

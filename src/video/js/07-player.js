@@ -32,9 +32,11 @@
     var dv = /\bdv\b|dolby.?vision|\bdovi\b/i.test(text);
     var cam = /\b(cam|hdcam|camrip|telesync|hdts|tc)\b/i.test(text);
     var langs = copyLangs(text);
-    var sm = text.match(/([\d.]+)\s*(GB|MB)\b/i);
-    var size = sm ? parseFloat(sm[1]) / (/mb/i.test(sm[2]) ? 1024 : 1) : 0;
-    var kind = st.url ? (/download|uncached|⏳|⬇/i.test(st.name || "") ? "uncached" : "instant") : (st.infoHash ? "torrent" : "other");
+    var sm = text.match(/(\d+(?:\.\d+)?)\s*(GB|MB)\b/i);
+    var parsedSize = sm ? parseFloat(sm[1]) / (/mb/i.test(sm[2]) ? 1024 : 1) : 0;
+    var size = isFinite(parsedSize) ? parsedSize : 0;
+    var httpUrl = webUrl(st.url);
+    var kind = httpUrl ? (/download|uncached|⏳|⬇/i.test(st.name || "") ? "uncached" : "instant") : (st.infoHash ? "torrent" : "other");
     var first = String(st.title || st.description || "").split("\n")[0];
     var vc = /\b(hevc|[hx]\.?265)\b/i.test(text) ? "HEVC" : /\bav1\b/i.test(text) ? "AV1" : /\b(avc|[hx]\.?264)\b/i.test(text) ? "H.264" : "";
     // what the TV can play itself: Samsung's 2018+ TVs have no DTS
@@ -117,7 +119,7 @@
   var copyCache = {};                 // "type|id|ranking" -> { t, copies, note }
   function copyKey(type, vid) { return type + "|" + vid; }
   var COPY_TTL = 5 * 60 * 1000;
-  function clearCopyCache() { copyCache = {}; copyFlights = {}; }
+  function clearCopyCache() { copyCache = {}; }
   // Asks every stream addon at once and reports as answers arrive.
   // onUpdate({ copies, note, ready, done, answered, total }) — "ready" means the best copy is settled:
   // Torrentio has answered (or, without Torrentio, 1.5s after the first answer), or everyone has.
@@ -160,7 +162,7 @@
     sources.forEach(function (ad) {
       var name = (ad.manifest && ad.manifest.name) || "Addon";
       getJSON(addonBase(ad.transportUrl) + "/stream/" + type + "/" + idPath(vid) + ".json", 20000)
-        .then(function (j) { return (j.streams || []).map(function (st) { return parseCopy(st, name, ad.transportUrl); }); }, function (e) { failedSources.push(name); diag.addonFail(name, "copies", e); return []; })
+        .then(function (j) { return ((j && j.streams) || []).map(function (st) { return parseCopy(st, name, ad.transportUrl); }); }, function (e) { failedSources.push(name); diag.addonFail(name, "copies", e); return []; })
         .then(function (list) {
           answered++;
           var ranked = rankCopies(list);
@@ -203,9 +205,9 @@
     var extra = subExtra(copy);
     return Promise.all(sources.map(function (ad) {
       var base = addonBase(ad.transportUrl) + "/subtitles/" + type + "/" + idPath(vid);
-      var plain = function () { return getJSON(base + ".json", 10000).then(function (j) { return j.subtitles || []; }, function () { return []; }); };
+      var plain = function () { return getJSON(base + ".json", 10000).then(function (j) { return (j && j.subtitles) || []; }, function () { return []; }); };
       if (!extra) return plain();
-      return getJSON(base + "/" + extra + ".json", 10000).then(function (j) { return (j.subtitles && j.subtitles.length) ? j.subtitles : plain(); }, plain);
+      return getJSON(base + "/" + extra + ".json", 10000).then(function (j) { return (j && j.subtitles && j.subtitles.length) ? j.subtitles : plain(); }, plain);
     })).then(function (lists) {
       var seen = {}, out = [];
       [].concat.apply([], lists).forEach(function (sb) {
@@ -306,11 +308,11 @@
     if (!it) return;
     if (it.type === "series" && !it.videoId && !epVid) { sfx("press"); return episodesView(it); }
     if (account && live && !installedAddons.length && !diag.account) { toast("Still opening up, one moment…", 2500); return; }
-    var vid = epVid || (it.type === "series" ? it.videoId : it.id), started = false;
+    var vid = epVid || (it.type === "series" ? it.videoId : it.id), started = false, wasDoor = atDoor, modalSeq = modal ? modal.seq : 0;
     sfx("press"); toast("Getting " + it.name + " ready…", 4000);
     co = { it: it, vid: vid, copies: null };
     streamCopies(it, vid, function (r) {
-      if (started || !co || co.it !== it || co.vid !== vid || P) return;
+      if (started || !co || co.it !== it || co.vid !== vid || P || atDoor !== wasDoor || (modal ? modal.seq : 0) !== modalSeq) return;
       if (!r.ready) return;
       var first = -1;
       r.copies.some(function (c, i) { if (c.fake || copyUrl(c)) { first = i; return true; } return false; });
@@ -399,13 +401,22 @@
   }
 
   // --- engines: Samsung AVPlay, web <video>, and a test pattern for the preview ---
-  var webapisState = null;
+  var webapisState = null, webapisWaiters = [];
   function ensureWebapis(cb) {
     if (window.webapis && webapis.avplay) return cb(true);
     if (!window.tizen) return cb(false);
     if (webapisState === "failed") return cb(false);
+    webapisWaiters.push(cb);
+    if (webapisState === "loading") return;
+    webapisState = "loading";
     var done = false;
-    function fin(ok) { if (done) return; done = true; webapisState = ok ? "ok" : "failed"; cb(ok); }
+    function fin(ok) {
+      if (done) return;
+      done = true;
+      webapisState = ok ? "ok" : "failed";
+      var list = webapisWaiters.splice(0);
+      list.forEach(function (fn) { try { fn(ok); } catch (e) {} });
+    }
     var sc = document.createElement("script");
     sc.src = "$WEBAPIS/webapis/webapis.js";
     sc.onload = function () { fin(!!(window.webapis && webapis.avplay)); };
@@ -443,7 +454,9 @@
       } catch (e) {}
     }
     try {
+      try { if (av.getState && av.getState() !== "NONE") { try { av.stop(); } catch (e) {} try { av.close(); } catch (e) {} } } catch (e) {}
       av.open(url);
+      try { av.setSilentSubtitle(true); } catch (e) {}
       try { av.setDisplayRect(0, 0, 1920, 1080); } catch (e) {}
       try { av.setDisplayMethod("PLAYER_DISPLAY_MODE_LETTER_BOX"); } catch (e) {}
       if (is4k) { try { av.setStreamingProperty("SET_MODE_4K", "TRUE"); } catch (e) {} }
@@ -455,8 +468,8 @@
       av.setListener({
         onbufferingstart: function () { if (closed) return; cb.buffering(true); },
         onbufferingcomplete: function () { if (closed) return; cb.buffering(false); },
-        onstreamcompleted: function () { if (closed) return; cb.ended(); },
-        onerror: function (e) { if (closed) return; cb.error(String(e)); },
+        onstreamcompleted: function () { if (closed) return; setTimeout(function () { if (!closed) cb.ended(); }, 0); },
+        onerror: function (e) { if (closed) return; var m = String(e); setTimeout(function () { if (!closed) cb.error(m); }, 0); },
         oncurrentplaytime: function () {}
       });
       prepT = setTimeout(function () {
@@ -466,9 +479,15 @@
         cb.error("prepare timeout");
       }, 25000);
       av.prepareAsync(function () {
-        clearTimeout(prepT); prepT = null;
         if (closed) return;
-        function rdy() { if (closed) return; cb.ready(); }
+        var readyFired = false;
+        function rdy() {
+          if (closed || readyFired) return;
+          readyFired = true;
+          clearTimeout(prepT); prepT = null;
+          try { av.setSilentSubtitle(true); } catch (e) {}
+          cb.ready();
+        }
         if (startMs) { try { av.seekTo(startMs, rdy, rdy); } catch (e) { rdy(); } } else rdy();
       }, function (e) {
         clearTimeout(prepT); prepT = null;
@@ -481,7 +500,7 @@
       start: function () {
         if (closed) return;
         var started = false;
-        try { av.play(); paused = false; started = true; } catch (e) {}
+        try { av.play(); paused = false; started = true; } catch (e) { cb.error(String(e && e.message || e || "play failed")); return; }
         cb.playing();
         if (started && !audioPicked && !closed) { audioPicked = true; pickAudio(); }
       },
@@ -505,7 +524,7 @@
       restore: function () {
         if (closed) return false;
         if (suspended) { suspended = false; try { av.restore(); } catch (e) { return false; } }
-        try { av.pause(); paused = true; } catch (e) {}
+        try { av.pause(); paused = true; } catch (e) { try { paused = av.getState() !== "PLAYING"; } catch (x) {} }
         return true;
       },
       tracks: avTracks,
@@ -612,7 +631,7 @@
     if (v.audioTracks && v.audioTracks.addEventListener) {
       try { v.audioTracks.addEventListener("addtrack", function () { setTimeout(pickAudio, 50); }); } catch (e) {}
     }
-    v.addEventListener("ended", function () { if (phase === "live") cb.ended(); });
+    v.addEventListener("ended", function () { if (phase === "warm") rewindThenReady(); else if (phase === "live") cb.ended(); });
     v.addEventListener("error", function () { clearTimeout(warmT); clearTimeout(loadT); if (phase !== "closed") cb.error("code " + (v.error ? v.error.code : "?")); });
     v.src = url;
     try { v.load(); } catch (e) {}
@@ -706,6 +725,7 @@
     var c = co.copies[co.idx || 0];
     closeModal();
     stopHum();
+    if (typeof videoRoom === "object" && videoRoom && videoRoom.active) videoRoom.active(false);
     P = { seq: ++playSeq, it: co.it, vid: co.vid, copies: co.copies, idx: co.idx || 0, start: resumeMs || 0, eng: null, menu: null, intro: null,
           lastSave: 0, lastSync: Date.now(), watched: 0, pend: 0, seekT: null, osdT: null, barT: null, subs: [], cues: null, cueLabel: "Off", ended: false,
           autoTries: 0, lastAt: 0, nextPre: false };
@@ -716,7 +736,7 @@
     var pl = $("player"); pl.hidden = false; pl.classList.toggle("vhs", !!prefs.vhs);
     $("pTitle").textContent = P.it.name + (P.it.type === "series" ? " · " + epLabel(P.vid) : "");
     $("pSubs").innerHTML = ""; $("pCenter").innerHTML = ""; $("pMenu").hidden = true;
-    P.subOffset = (prefs.subOffsets || {})[P.it.id] || 0;
+    P.subOffset = (prefs.subOffsets || {})[P.vid] || (prefs.subOffsets || {})[P.it.id] || 0;
     applySubStyle();
     P.introDone = false; P.ready = false; P.started = false; P.failed = false;
     // with no trailers before the film, the tape loads behind the VCR animation
@@ -997,6 +1017,7 @@
     var url = copyUrl(c);
     if (!c.fake && !url) return openCopy(i + 1, startMs);
     P.idx = i; P.ended = false; P.ready = false; P.started = false; P.failed = false;
+    clearTimeout(P.seekT); P.seekT = null; P.pend = 0;
     var tok = P.openTok = (P.openTok || 0) + 1, play = P;
     function mine() { return P && P === play && P.openTok === tok; }
     refreshSubs(c);
@@ -1056,7 +1077,8 @@
   function tickPlayer() {
     if (!P || !P.eng) return;
     var t = P.eng.time(), d = P.eng.duration();
-    $("pCur").textContent = fmtTime(t); $("pDur").textContent = d ? fmtTime(d) : "--:--:--";
+    if (!P.pend) $("pCur").textContent = fmtTime(t);
+    $("pDur").textContent = d ? fmtTime(d) : "--:--:--";
     $("pFill").style.width = d ? Math.min(100, t / d * 100) + "%" : "0";
     $("pOsdR").textContent = fmtTime(t);
     var endTxt = d && d > t ? "ENDS " + clockTime(new Date(Date.now() + d - t)) : "";
@@ -1108,7 +1130,8 @@
     $("pCur").textContent = fmtTime(target); showBar();
     sfx(delta < 0 ? "rew" : "ff");
     clearTimeout(P.seekT);
-    P.seekT = setTimeout(function () { if (!P || !P.eng) return; P.eng.seek(seekLimit(P.eng.time() + P.pend)); P.pend = 0; }, 700);
+    var seq = P.seq, tok = P.openTok;
+    P.seekT = setTimeout(function () { if (!samePlay(seq) || P.openTok !== tok || !P.eng) return; P.eng.seek(seekLimit(P.eng.time() + P.pend)); P.pend = 0; }, 700);
   }
   function infoLines() {
     var c = P.copies[P.idx] || {}, inf = P.eng && P.eng.info ? P.eng.info() : {}, d = P.eng ? P.eng.duration() : 0;
@@ -1294,7 +1317,8 @@
   function setOffset(ms) {
     P.subOffset = ms;
     if (!prefs.subOffsets) prefs.subOffsets = {};
-    if (ms) prefs.subOffsets[P.it.id] = ms; else delete prefs.subOffsets[P.it.id];
+    var k = P.vid || P.it.id;
+    if (ms) prefs.subOffsets[k] = ms; else delete prefs.subOffsets[k];
     save("fnv-prefs", prefs);
     lastCue = "~"; osd("CC " + fmtOffset(ms));
   }
@@ -1369,7 +1393,7 @@
       if (typeof txt !== "string" || txt.length > 3000000) throw new Error("too big");
       P.cues = parseSubs(txt).sort(function (a, b) { return a.s - b.s; }); P.cueLabel = langName(sb.lang) + (sb.n > 1 ? " " + sb.n : "");
       osd("CC " + langName(sb.lang).toUpperCase());
-    }).catch(function () { if (!P || P.subToken !== token) return; P.cueLabel = "Off"; toast("Couldn't load those subtitles.", 3000); });
+    }).catch(function () { if (!P || P.subToken !== token) return; P.subPick = null; P.cueLabel = "Off"; toast("Couldn't load those subtitles.", 3000); });
   }
   var lastCue = "";
   function renderSubs(t) {
@@ -1504,9 +1528,11 @@
       if (!samePlay(seq)) return;
       P.intro = null;
       var c0 = r.copies.filter(function (c) { return c.fake || copyUrl(c); });
+      P.vid = vid;
+      P.subOffset = (prefs.subOffsets || {})[vid] || (prefs.subOffsets || {})[it.id] || 0;
       if (!c0.length) { intro.hidden = true; return playerFail("No copies of " + epLabel(vid) + " right now."); }
       if (P.eng) { try { P.eng.close(); } catch (e) {} P.eng = null; }
-      P.vid = vid; P.copies = c0; P.idx = 0; P.cues = null; P.cueLabel = "Off"; P.watched = 0; P.autoTries = 0; P.lastAt = 0; P.start = 0; P.nextPre = false; P.diagPlayed = false;
+      P.copies = c0; P.idx = 0; P.cues = null; P.cueLabel = "Off"; P.watched = 0; P.autoTries = 0; P.lastAt = 0; P.start = 0; P.nextPre = false; P.diagPlayed = false;
       $("pTitle").textContent = it.name + " · " + epLabel(vid);
       intro.hidden = true; intro.innerHTML = "";
       openCopy(0, 0);
@@ -1571,8 +1597,11 @@
     if (typeof UI === "object" && UI.screenPaused) UI.screenPaused(false);
     document.documentElement.style.background = ""; document.body.style.background = "";
     $("pIntro").hidden = true; $("pIntro").innerHTML = ""; $("pMenu").hidden = true; $("pSubs").innerHTML = ""; lastCue = "";
+    pruneYtFrames();
     lastInput = Date.now();
     if (prefs.sound && !sleepHold) startHum(true);
+    if (atDoor && typeof videoRoom === "object" && videoRoom && videoRoom.active) videoRoom.active(true);
+    else if (!atDoor && typeof redrawRack === "function") redrawRack();
     if (typeof storeMusic === "function") storeMusic();
     if (typeof updateClockState === "function") updateClockState();
   }

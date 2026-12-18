@@ -64,7 +64,8 @@
     }
     if (s.q && s.q.length) {
       h += '<div class="k"' + (s.now ? ' style="margin-top:12px"' : "") + ">Up next</div><ol>" + s.q.map(function (q) { return "<li>" + esc(q.s) + "<small>" + esc(q.t) + " — " + esc(q.a) + "</small></li>"; }).join("") + "</ol>";
-      if (s.n > s.q.length) h += '<p class="sm">…and ' + (s.n - s.q.length) + " more.</p>";
+      var more = Math.max(0, (+s.n || 0) - s.q.length);
+      if (more > 0) h += '<p class="sm">…and ' + more + " more.</p>";
     } else if (!s.now) h += '<div class="k">Up next</div><p class="sm" style="margin-bottom:0">Nobody on the list yet. Yours could be first.</p>';
     if (!s.key) h += '<p class="sm" style="margin-bottom:0">The TV’s jukebox key isn’t set yet, so only the house song will play. Tap Settings to send one.</p>';
     $("upnext").innerHTML = h; $("upnext").hidden = false;
@@ -97,7 +98,7 @@
     var mine = asked;
     fetch("https://lrclib.net/api/search?q=" + enc(q)).then(function (r) { if (!r.ok) throw new Error("http"); return r.json(); }).then(function (list) {
       if (asked !== mine) return;
-      var seen = {}, out = [];
+      var seen = Object.create(null), out = [];
       (list || []).forEach(function (x) {
         if (x.instrumental || !(x.syncedLyrics || x.plainLyrics) || !x.trackName || !x.artistName) return;
         var k = norm(x.artistName) + "|" + norm(x.trackName), have = seen[k];
@@ -136,7 +137,11 @@
     lset("snk-phone-name", name); slip.sent = true; btn.disabled = true; btn.textContent = "Handing it over…"; msg.textContent = "";
     var mine = slip;
     ask({ t: "req", singer: name, singer2: partner, mode: mode, song: { t: s.t, a: s.a, y: s.y || 0, house: !!s.house, d: /d/.test(s.f || ""), code: s.code || 0 } }, function (a) {
-      if (slip !== mine) { if (a.ok) toast("Got it, " + both + ". You’re number " + a.pos + " on the list."); return; }
+      if (slip !== mine) {
+        if (a.ok) toast("Got it, " + both + ". You’re number " + (+a.pos || 1) + " on the list.");
+        else toast(WHY[a.why] || WHY.bad, HOST, 5000);
+        return;
+      }
       if (!a.ok) { slip.sent = false; btn.disabled = false; btn.textContent = "Send it to " + HOST; msg.textContent = WHY[a.why] || WHY.bad; return; }
       btn.textContent = "On the list";
       var st = document.createElement("div"); st.className = "stamp"; st.innerHTML = "ON THE LIST<br>No. " + (+a.pos || 1); $("sheet").querySelector(".slip").appendChild(st);
@@ -190,10 +195,13 @@
         if (el.getAttribute("data-orig")) el.textContent = el.getAttribute("data-orig");
         el._sentT = null;
       }, 900);
-      send({ t: "stage", cmd: cmd, dir: dir }).catch(function () {});
-      if (cmd === "cheer") toast("Sent a cheer to the stage!", "The bar", 1500);
-      else if (cmd === "sync") toast("Synced current lyric line.", "The bar", 1500);
-      else if (cmd === "swap") toast("Swapping to the next tape…", "The bar", 1800);
+      send({ t: "stage", cmd: cmd, dir: dir }).then(function () {
+        if (cmd === "cheer") toast("Sent a cheer to the stage!", "The bar", 1500);
+        else if (cmd === "sync") toast("Synced current lyric line.", "The bar", 1500);
+        else if (cmd === "swap") toast("Swapping to the next tape…", "The bar", 1800);
+      }).catch(function (err) {
+        toast(err && err.status === 429 ? WHY.busy : WHY.net, HOST, 4000);
+      });
     }
     else if (t.id === "forget") { ldel("snk-phone-pair"); try { history.replaceState(null, "", location.pathname); } catch (x) {} location.reload(); }
   });
@@ -203,13 +211,13 @@
   // ---------- open up ----------
   function start() {
     pair = readPair();
-    if (!pair) { $("nopair").hidden = false; $("main").hidden = true; $("upnext").hidden = true; $("line").textContent = "Not joined to a bar"; return; }
-    $("nopair").hidden = true; $("main").hidden = false;
+    if (!pair) { $("cog").hidden = true; $("nopair").hidden = false; $("main").hidden = true; $("upnext").hidden = true; $("line").textContent = "Not joined to a bar"; return; }
+    $("cog").hidden = false; $("nopair").hidden = true; $("main").hidden = false;
     renderList();
     if (!window.EventSource) { $("line").textContent = "This browser can’t hold the line open"; return; }
     if (line) line.close();
+    lastHello = 0;
     line = relayListen(topicPh(), keyBytes, onTV, setLine);
-    lastHello = Date.now(); send({ t: "hello" }).catch(function () {});
   }
   window.addEventListener("hashchange", start);
   document.addEventListener("visibilitychange", function () {

@@ -34,7 +34,7 @@ let activeOdd=null
 const env={
  document:{createElement:()=>{const c={width:0,height:0,getContext:()=>ctx};createdCanvases.push(c);return c}},
  localStorage:{getItem:()=>null},
- WORLD:{odd:k=>k===activeOdd},
+ WORLD:{odd:k=>k===activeOdd,season:()=>'winter'},
  __ART__:[]
 }
 vm.runInNewContext(fs.readFileSync(__dirname+'/../scenes/town.js','utf8'),env)
@@ -59,7 +59,7 @@ for(let scene=0;scene<3;scene++){
   assert(subUploads.every(u=>u.x===0&&u.y===256&&u.w===256&&u.h===256))
  }
  const staticCount=batches.length
- assert.equal(staticCount,scene?1:4)
+ assert.equal(staticCount,scene?1:5)
  const times=[2,11,20]
  for(let i=0;i<3;i++)frame(times[i],i,pins,(_u,_v,_w,_h,c)=>haloColors.add(c),i===2?0:.3)
  assert.equal(cv.style.visibility,'visible')
@@ -85,14 +85,25 @@ for(let scene=0;scene<3;scene++){
   assert(positions[2][2]<positions[0][2]&&positions[2][2]>16.5)
   gl.uniform3f=noop
   // A change of position must not allocate a new atlas or draw other sets.
-  for(let view=0;view<7;view++)for(let tier of [0,2]){
+  for(let view=0;view<12;view++)for(let tier of [0,2]){
    let m={tier},n=draws.length
    frame(11,0,pins,noop,0,true,null,view,m)
    assert.equal(draws.length,n+2)
-   assert.equal(draws[n],staticMeshes[view===2?1:view===6?2:view===5?3:0].length)
-   assert(m.vertices>0&&m.vertices<90000)
+   assert.equal(draws[n],staticMeshes[view===2?1:view===6?2:view===5?3:view>=9?4:0].length)
+   assert(!m.overflow);assert(m.vertices>0&&m.vertices<80000)
    assert.equal(fullUploads,1)
   }
+  // Winter, service vehicles and scheduled visitors must fit the moving buffer.
+  let worst=0
+  for(let [h,m,s,v] of [[4,30,21,0],[15,42,12,0],[19,40,16,0],[21,39,9,0],[23,45,16,0],[18,0,4,0],[13,10,9,7],[10,0,8,2]]){
+   env.Date=class extends Date{constructor(){super(2026,11,18,h,m,s)}}
+   let stats={tier:0}
+   frame(12,0,pins,noop,0,true,null,v,stats)
+   assert(!stats.overflow&&stats.vertices<80000)
+   worst=Math.max(worst,stats.vertices)
+  }
+  delete env.Date
+  console.log("Largest scheduled sample",worst,"vertices")
   // Verify skybox vertices fall inside z_ndc <= 1.0 and cover y = -8..46,
   // and verify distant Pell Lake horizon/ridge geometry at z ~ -38
   const m=staticMeshes[0]
@@ -125,8 +136,8 @@ for(let scene=0;scene<3;scene++){
   assert.equal(minY,-8)
   assert.equal(maxY,46)
   assert(ridgeVerts>0,'expected distant Pell Lake ridge/shoreline vertices near z=-38')
-  // Verify true RGB halo colours from lit() (e.g. blue sign halo '63,91,204')
-  assert(haloColors.has('63,91,204'),'expected blue sign halo colour, got: '+[...haloColors].join(' | '))
+  // Verify true RGB halo colours from lit() (e.g. teal sign halo '58,124,135')
+  assert(haloColors.has('58,124,135'),'expected teal sign halo colour, got: '+[...haloColors].join(' | '))
   // Verify WORLD.odd('phone') adds pulsing cyan payphone halo during ring cadence
   let cyanCallsNormal=0,cyanCallsRing=0
   frame(0.5,2,pins,(_u,_v,_w,_h,c)=>{if(c==='95,196,184')cyanCallsNormal++},0)

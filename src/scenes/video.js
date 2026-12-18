@@ -185,8 +185,8 @@ var videoRoom=roomView(foyer,1,function(){return prefs.storeName||'Friday Night 
  {at:[610,787],flat:[725,778],title:'Blind date',sub:'Wrapped in brown paper',pin:'Mystery'}
 ],0,roomAction,function(){FSN.go('street')},function(){sfx('tick')},{area:'The Strip',calm:isCalm,lost:function(){releaseRack();foyer.hidden=!atDoor},rackAim:rackAim,covered:function(){return !!(modal||osk||P||demoOn||trailerView)}});
 // the strip's tape, heard through the wall; it stops for a film or a trailer
-function storeMusic(){SCORE.set({scene:1,level:prefs.sound?(prefs.quiet?'quiet':'on'):'off',wet:/rain|storm|drizzle/.test(WORLD.weather()),hush:!!(P||trailerView)})}
-setInterval(storeMusic,1000);storeMusic();
+function storeMusic(){SCORE.set({scene:1,level:prefs.sound?(prefs.quiet?'quiet':'on'):'off',wet:/rain|storm|drizzle/.test(WORLD.weather()),hush:!!(P||trailerView||sleepHold||(demoOn&&!demoMuted))})}
+var storeMusicIv=setInterval(storeMusic,1000);storeMusic();
 document.addEventListener('keydown',function(){SCORE.start()},true);
 document.addEventListener('click',function(){SCORE.start()},true);
 UI.screen();

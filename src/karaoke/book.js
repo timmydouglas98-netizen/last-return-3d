@@ -21,7 +21,10 @@
     if (id === "00") return s.y >= 2000 && s.y < 2010; return s.y >= 2010;
   }
   function tabSongs(id) {
-    var l = SONGS.filter(function (s) { return inTab(s, id); }).sort(function (a, b) { return norm(a.t) < norm(b.t) ? -1 : 1; });
+    var l = SONGS.filter(function (s) { return inTab(s, id); }).sort(function (a, b) {
+      var xa = norm(a.t), xb = norm(b.t);
+      return xa < xb ? -1 : xa > xb ? 1 : 0;
+    });
     if (id === "h") l.unshift(HOUSE_SONG);
     return l;
   }

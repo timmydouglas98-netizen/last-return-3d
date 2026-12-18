@@ -23,6 +23,7 @@
           if (!db.objectStoreNames.contains("venues")) db.createObjectStore("venues");
         };
         req.onsuccess = function () {
+          if (fin) { try { req.result.close(); } catch (x) {} return; }
           try {
             var db = req.result, tx = db.transaction("venues", "readonly"), st = tx.objectStore("venues");
             var gNext = st.get("next-" + venue), gCur = st.get(venue);
@@ -60,6 +61,7 @@
           if (!db.objectStoreNames.contains("venues")) db.createObjectStore("venues");
         };
         req.onsuccess = function () {
+          if (fin) { try { req.result.close(); } catch (x) {} return; }
           try {
             var db = req.result, tx = db.transaction("venues", "readwrite"), st = tx.objectStore("venues");
             st.put(html, venue);
@@ -183,6 +185,17 @@
       } else {
         leave();
       }
+    }
+    if (window.addEventListener) {
+      window.addEventListener("pageshow", function () {
+        walking = false;
+        try {
+          if (document.body) {
+            document.body.style.transition = "";
+            document.body.style.opacity = "";
+          }
+        } catch (e) {}
+      });
     }
 
     // Confirm boot on first successful paint (after a short stability settle) so quick switches never trigger false rollbacks

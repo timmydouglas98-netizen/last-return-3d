@@ -1,4 +1,4 @@
-  var APP_VERSION = "0.14.0", APP_DATE = "17 Dec 2026";
+  var APP_VERSION = "0.15.0", APP_DATE = "18 Dec 2026";
   // Optional unlisted YouTube click-track video ID (clicks every 0.8s from 2.000s) for YouTube Sound Check
   var CHECK_YT_ID = "";
   function $(id) { return document.getElementById(id); }
@@ -8,7 +8,17 @@
   function pick(a) { return a[Math.floor(Math.random() * a.length)]; }
   function mmss(t) { t = Math.max(0, Math.floor(t)); return Math.floor(t / 60) + ":" + (t % 60 < 10 ? "0" : "") + (t % 60); }
   var store = {
-    get: function (k, d) { try { var v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+    get: function (k, d) {
+      try {
+        var v = localStorage.getItem(k);
+        if (v == null) return d;
+        var parsed = JSON.parse(v);
+        if (parsed == null) return d;
+        if (Array.isArray(d) && !Array.isArray(parsed)) return d;
+        if (d && typeof d === "object" && !Array.isArray(d) && (typeof parsed !== "object" || Array.isArray(parsed))) return d;
+        return parsed;
+      } catch (e) { return d; }
+    },
     set: function (k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
   };
   // everything this bar remembers on the TV starts with "snk-" (TizenBrew apps share one cupboard)
@@ -52,17 +62,21 @@
     for (var i = max; i < keys.length; i++) delete obj[keys[i]];
   }
   function rememberQueue(){try{sessionStorage.setItem("lr-queue", JSON.stringify(queue.map(function(q){return {song:q.song,singer:q.singer,singer2:q.singer2,mode:q.mode,phone:q.phone}})))}catch(e){}}
-  function restoreQueue(){try{var a=JSON.parse(sessionStorage.getItem("lr-queue"));return Array.isArray(a)?a.filter(function(q){return q && q.song && typeof q.song.t==="string" && typeof q.singer==="string"}).slice(0,40):[]}catch(e){return []}}
+  function restoreQueue(){try{var a=JSON.parse(sessionStorage.getItem("lr-queue"));return Array.isArray(a)?a.filter(function(q){return q && q.song && typeof q.song.t==="string" && typeof q.singer==="string"}).map(function(q){q.song.a=typeof q.song.a==="string"?q.song.a:"";if(q.singer2!=null&&typeof q.singer2!=="string")delete q.singer2;return q}).slice(0,40):[]}catch(e){return []}}
   var queue = restoreQueue(), SC = "bar", S = null;   // S: the song on stage
 
   // ---------- IndexedDB lyrics cache (snk-lyrics) ----------
-  var lrcDb = null, lrcDbWait = null;
+  var lrcDb = null, lrcDbWait = null, LRC_CACHE_MAX = 250;
   function lrcCacheOpen(cb) {
     if (!window.indexedDB) { cb(null); return; }
     if (lrcDb) { cb(lrcDb); return; }
     if (lrcDbWait) { lrcDbWait.push(cb); return; }
     lrcDbWait = [cb];
+    var settled = false, guard = setTimeout(function () { done(null); }, 800);
     function done(db) {
+      if (settled) return;
+      settled = true;
+      clearTimeout(guard);
       var list = lrcDbWait || []; lrcDbWait = null;
       for (var i = 0; i < list.length; i++) list[i](db);
     }
@@ -70,12 +84,14 @@
       var req = indexedDB.open("snk-lyrics", 1);
       req.onupgradeneeded = function () { var db = req.result; if (!db.objectStoreNames.contains("lrc")) db.createObjectStore("lrc"); };
       req.onsuccess = function () {
+        if (settled) { try { req.result.close(); } catch (x) {} return; }
         lrcDb = req.result;
-        lrcDb.onclose = lrcDb.onerror = function () { lrcDb = null; };
-        lrcDb.onversionchange = function () { try { lrcDb.close(); } catch (e) {} lrcDb = null; };
+        lrcDb.onclose = function () { lrcDb = null; };
+        lrcDb.onerror = function () { try { if (lrcDb) lrcDb.close(); } catch (x) {} lrcDb = null; };
+        lrcDb.onversionchange = function () { try { if (lrcDb) lrcDb.close(); } catch (e) {} lrcDb = null; };
         done(lrcDb);
       };
-      req.onerror = function () { lrcDb = null; done(null); };
+      req.onerror = req.onblocked = function () { lrcDb = null; done(null); };
     } catch (e) { lrcDb = null; done(null); }
   }
   function lrcCacheGet(id) {
@@ -85,8 +101,8 @@
         if (!db) return res(null);
         try {
           var tx = db.transaction("lrc", "readonly"), r = tx.objectStore("lrc").get(String(id));
-          r.onsuccess = function () { res(r.result || null); };
-          r.onerror = function () { res(null); };
+          r.onsuccess = function () { var v = r.result; res(v && v.cand ? v.cand : v || null); };
+          r.onerror = tx.onerror = tx.onabort = function () { res(null); };
         } catch (e) { lrcDb = null; res(null); }
       });
     });
@@ -96,8 +112,24 @@
     lrcCacheOpen(function (db) {
       if (!db) return;
       try {
-        var tx = db.transaction("lrc", "readwrite");
-        tx.objectStore("lrc").put(cand, String(id));
+        var tx = db.transaction("lrc", "readwrite"), st = tx.objectStore("lrc");
+        tx.onerror = tx.onabort = function () {};
+        st.put({ ts: Date.now(), cand: cand }, String(id));
+        if (typeof st.count === "function") {
+          var cr = st.count();
+          cr.onsuccess = function () {
+            if (cr.result <= LRC_CACHE_MAX) return;
+            var entries = [];
+            var cur = st.openCursor();
+            cur.onsuccess = function () {
+              var c = cur.result;
+              if (c) { entries.push({ k: c.key, ts: (c.value && c.value.ts) || 0 }); c["continue"](); return; }
+              entries.sort(function (a, b) { return a.ts - b.ts; });
+              var drop = entries.length - LRC_CACHE_MAX;
+              for (var i = 0; i < drop; i++) { try { st["delete"](entries[i].k); } catch (x) {} }
+            };
+          };
+        }
       } catch (e) { lrcDb = null; }
     });
   }
@@ -437,11 +469,14 @@
   }
   ACT.pick = function (el) { var s = bk.list[+el.getAttribute("data-i")]; if (s) openSlip(s); };
   ACT.ask = function () { openBoard({ label: "Ask " + HOST + ": do you have…?", value: "", max: 50, done: doAsk }); };
+  var askSeq = 0;
   function doAsk(q) {
     if (!q) return;
+    var seq = ++askSeq;
     bk.ask = { q: q, state: HOST + " is flicking through her folders…", res: [] }; bk.page = 0; renderBook(0);
     getJSON("https://lrclib.net/api/search?q=" + enc(q)).then(function (list) {
-      var seen = {}, out = [];
+      if (seq !== askSeq) return;
+      var seen = Object.create(null), out = [];
       (list || []).forEach(function (x) {
         if (x.instrumental || !(x.syncedLyrics || x.plainLyrics) || !x.trackName || !x.artistName) return;
         var k = norm(x.artistName) + "|" + norm(x.trackName), have = seen[k];
@@ -452,6 +487,7 @@
       bk.ask.state = out.length ? "" : "“Sorry love, I can't find the words for that one.” Try the song title and the singer together.";
       if (SC === "book" && TABS[bk.tab].id === "ask") renderBook(out.length ? 1 : 0);
     }, function () {
+      if (seq !== askSeq) return;
       bk.ask.state = "“The line's dead, love.” " + HOST + " couldn't reach her lyrics folder. Check the TV's internet connection and ask again.";
       if (SC === "book" && TABS[bk.tab].id === "ask") renderBook(0);
     });
@@ -547,16 +583,18 @@
   function refresh() { if (SC === "bar") paintBar(); }
   function openBoardList(focusI) {
     var h = '<div class="k">The request board</div><h3>Up next</h3>';
+    var lastSong = typeof WORLD === "object" && WORLD.recent && WORLD.recent("sang");
+    if (lastSong && !queue.length) h += '<div class="encore">Last on stage &nbsp; / &nbsp; ' + esc(lastSong) + '</div>';
     if (!queue.length) h += "<p>Nobody's on the list. Open the songbook, pick a song and hand " + esc(HOST) + " the slip.</p>";
-    queue.forEach(function (q, i) { h += '<div class="qrow f" data-act="qrow" data-i="' + i + '"><b>' + (i + 1) + "</b>" + esc(who(q)) + "<small>" + esc(q.song.t) + " — " + esc(q.song.a) + "</small></div>"; });
+    queue.forEach(function (q, i) { h += '<div class="qrow f" data-act="qrow" data-i="' + i + '"><b>' + ("00" + (i + 1)).slice(-3) + "</b>" + esc(who(q)) + "<small>" + esc(q.song.t) + " — " + esc(q.song.a) + "</small></div>"; });
     if (typeof WORLD !== "undefined" && WORLD.odd && WORLD.odd("song")) {
       h += '<div class="qrow odd"><b>000</b>· &nbsp;—&nbsp; ·<small>(already playing)</small></div>';
     }
     h += '<div class="btns">' + (queue.length ? '<span class="btn f" data-act="takestage">Start with ' + esc(clip(who(queue[0]), 18)) + "</span>" : "") + '<span class="btn plain f" data-act="close">Back</span></div>' + (queue.length ? '<p class="sm">OK on a slip takes it off the board.</p>' : "");
-    openModal(h, refresh);
+    openModal(h, refresh, 'request-board');
     if (focusI != null) { var rows = $("modal").querySelectorAll(".qrow.f"), el = rows[Math.min(focusI, rows.length - 1)]; if (el) setFocus(el, true); }
   }
-  ACT.qrow = function (el) { var i = +el.getAttribute("data-i"); queue.splice(i, 1); rememberQueue(); sfx("flip"); openBoardList(i); };
+  ACT.qrow = function (el) { var i = +el.getAttribute("data-i"); queue.splice(i, 1); rememberQueue(); prefetchSoon(); sendState(true); sfx("flip"); openBoardList(i); };
 
   // ---------- phone requests ----------
   // Where phones load the songbook from: a GitHub Pages site serving this repo's root index.html.
@@ -572,15 +610,16 @@
     } catch (e) {}
   }
   function restorePhones() {
+    var out = Object.create(null);
     try {
       var raw = JSON.parse(sessionStorage.getItem("lr-phones"));
-      if (!raw || typeof raw !== "object") return {};
-      var now = Date.now(), out = {};
-      for (var k in raw) if (typeof raw[k] === "number" && now - raw[k] < 4 * 3600000) out[k] = raw[k];
+      if (!raw || typeof raw !== "object") return out;
+      var now = Date.now();
+      for (var k in raw) if (Object.prototype.hasOwnProperty.call(raw, k) && typeof raw[k] === "number" && now - raw[k] < 4 * 3600000) out[k] = raw[k];
       return out;
-    } catch (e) { return {}; }
+    } catch (e) { return out; }
   }
-  var line = null, lineUp = false, phones = restorePhones(), seenReq = {}, seenReqOrder = [], lastState = "", pkeyBytes = null, helloT = null;
+  var line = null, lineUp = false, phones = restorePhones(), seenReq = Object.create(null), seenReqOrder = [], lastState = "", pkeyBytes = null, helloT = null;
   function canPhone() { return typeof nacl !== "undefined" && typeof qrcode !== "undefined" && !!window.EventSource && !!window.fetch; }
   function pairing() {
     if (!/^[a-z0-9]{16}$/.test(prefs.room || "") || !/^[A-Za-z0-9_\-]{43}$/.test(prefs.pkey || "")) { prefs.room = randomId(16); prefs.pkey = b64(nacl.randomBytes(32)); savePrefs(); }
@@ -608,8 +647,14 @@
     var o = stateObj(), sig = JSON.stringify(o); if (!force && sig === lastState) return;
     lastState = sig; toPhones(o);
   }
-  setInterval(function () { sendState(false); }, 4000);
+  var stateIv = setInterval(function () { sendState(false); }, 4000);
   function str(v, n) { return typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, n) : ""; }
+  function markReqId(id) {
+    if (!id || seenReq[id]) return false;
+    seenReq[id] = 1; seenReqOrder.push(id);
+    if (seenReqOrder.length > 500) { delete seenReq[seenReqOrder.shift()]; }
+    return true;
+  }
   function onPhone(m) {
     var from = str(m.from, 24); if (!from) return;
     var now = Date.now();
@@ -618,13 +663,12 @@
     rememberPhones();
     if (m.t === "hello") { clearTimeout(helloT); helloT = setTimeout(function () { sendState(true); }, 800); }
     else if (m.t === "req") {
-      var id = str(m.id, 24); if (!id || seenReq[id]) return;
-      seenReq[id] = 1; seenReqOrder.push(id); if (seenReqOrder.length > 500) { delete seenReq[seenReqOrder.shift()]; }
+      var id = str(m.id, 24); if (!markReqId(id)) return;
       var sg = m.song && typeof m.song === "object" ? m.song : {}, t = str(sg.t, 120), a = str(sg.a, 120), singer = str(m.singer, 18) || "Guest";
       if (!t || queue.length >= 40) { toPhones({ t: "ack", id: id, ok: false, why: t ? "full" : "bad" }); return; }
-      var song = sg.house === true ? HOUSE_SONG : { t: t, a: a || "Unknown", y: +sg.y > 1900 && +sg.y < 2100 ? Math.floor(+sg.y) : 0, f: sg.d === true ? "d" : "", code: +sg.code > 999 && +sg.code < 10000 ? Math.floor(+sg.code) : 0 };
+      var song = sg.house === true ? HOUSE_SONG : { t: t, a: a, y: +sg.y > 1900 && +sg.y < 2100 ? Math.floor(+sg.y) : 0, f: sg.d === true ? "d" : "", code: +sg.code > 999 && +sg.code < 10000 ? Math.floor(+sg.code) : 0 };
       var pq = { song: song, singer: singer, mode: song.house ? "house" : m.mode === "band" ? "band" : "back", phone: true }, s2 = str(m.singer2, 18);
-      if (s2) { pq.singer2 = s2; singer = who(pq); }
+      if (s2 && (s2.toLowerCase() !== singer.toLowerCase() || s2 === "Guest")) { pq.singer2 = s2; singer = who(pq); }
       var ppos = addToQueue(pq);
       toPhones({ t: "ack", id: id, ok: true, pos: ppos });
       sfx("bell");
@@ -634,7 +678,7 @@
     }
     else if (m.t === "key") {
       var id2 = str(m.id, 24), k = str(m.key, 80), open = !$("modal").hidden && !!$("modal").querySelector("[data-keywin]");
-      if (!id2) return;
+      if (!markReqId(id2)) return;
       if (!open || !/^[A-Za-z0-9_\-]{20,60}$/.test(k)) { toPhones({ t: "ack", id: id2, ok: false, why: open ? "bad" : "closed" }); return; }
       prefs.ytKey = k; savePrefs(); prep = {}; toPhones({ t: "ack", id: id2, ok: true }); sfx("stamp");
       openDesk("d-key"); say("Lovely. The jukebox key came through from the phone."); sendState(true);
@@ -680,7 +724,7 @@
     if (focus) refocus(focus);
   }
   ACT["p-toggle"] = function () { prefs.phone = !prefs.phone; savePrefs(); if (prefs.phone) lineStart(); else lineStop(); openPhoneCard("p-toggle"); };
-  ACT["p-new"] = function () { if (!canPhone()) return; prefs.room = ""; prefs.pkey = ""; phones = {}; rememberPhones(); lastState = ""; pairing(); lineStart(); openPhoneCard("p-new"); say("New code. Phones need to scan it again."); };
+  ACT["p-new"] = function () { if (!canPhone()) return; prefs.room = ""; prefs.pkey = ""; phones = Object.create(null); rememberPhones(); lastState = ""; pairing(); lineStart(); openPhoneCard("p-new"); say("New code. Phones need to scan it again."); };
 
   // ---------- the regulars' wall ----------
   function polaroid(w) {
@@ -751,7 +795,7 @@
     openModal(h, refresh, "desk");
     if (focus) refocus(focus);
   }
-  ACT["d-name"] = function () { openBoard({ label: "The name on the sign", value: prefs.barName, max: 32, done: function (v) { if (v) { prefs.barName = v; savePrefs(); } openDesk("d-name"); }, cancel: function () { openDesk("d-name"); } }); };
+  ACT["d-name"] = function () { openBoard({ label: "The name on the sign", value: prefs.barName, max: 32, done: function (v) { if (v) { prefs.barName = v; savePrefs(); if (barRoom && barRoom.redrawSigns) barRoom.redrawSigns(); } openDesk("d-name"); }, cancel: function () { openDesk("d-name"); } }); };
   ACT["d-sound"] = function () { toggleSound(); openDesk("d-sound"); };
   ACT["d-screen"] = function () {
     prefs.screen = prefs.screen === "classic" ? "window" : "classic";
@@ -847,10 +891,11 @@
     var base = "https://lrclib.net/api/search?";
     var fullT = String(song.t || "").trim(), fullA = String(song.a || "").trim();
     var T = cleanTitle(fullT), A = firstArtist(fullA);
-    var tries = [base + "track_name=" + enc(fullT) + "&artist_name=" + enc(fullA)];
-    if (T !== fullT || A !== fullA) tries.push(base + "track_name=" + enc(T) + "&artist_name=" + enc(A));
-    tries.push(base + "q=" + enc(fullT + " " + fullA));
-    if (T !== fullT || A !== fullA) tries.push(base + "q=" + enc(T + " " + A));
+    var tries = [];
+    if (fullA) tries.push(base + "track_name=" + enc(fullT) + "&artist_name=" + enc(fullA));
+    if (A && (T !== fullT || A !== fullA)) tries.push(base + "track_name=" + enc(T) + "&artist_name=" + enc(A));
+    tries.push(base + "q=" + enc((fullT + " " + fullA).trim()));
+    if (T !== fullT || A !== fullA) tries.push(base + "q=" + enc((T + " " + A).trim()));
     function step(idx) {
       if (idx >= tries.length) return Promise.resolve([]);
       return getJSON(tries[idx]).then(function (list) {
@@ -918,7 +963,7 @@
     var direct = "https://www.youtube-nocookie.com/embed/" + enc(id) + "?autoplay=1&controls=0&disablekb=1&fs=0&rel=0&modestbranding=1&playsinline=1&iv_load_policy=3&enablejsapi=1" + org;
     var wrapURL = jukeboxURL(), wrapOrigin = urlOrigin(wrapURL), useWrap = !!wrapOrigin && !store.get("snk-nowrap", false);
     p.wrapped = useWrap;
-    $("ytBox").innerHTML = '<iframe id="ytF" tabindex="-1" title="Music" allow="autoplay; encrypted-media" referrerpolicy="strict-origin-when-cross-origin" src="' + esc(useWrap ? wrapURL + "#v=" + id : direct) + '"></iframe>';
+    $("ytBox").innerHTML = '<iframe id="ytF" tabindex="-1" title="Music" allow="autoplay; encrypted-media" referrerpolicy="strict-origin-when-cross-origin" src="' + esc(useWrap ? wrapURL + "#v=" + enc(id) : direct) + '"></iframe>';
     var fr = $("ytF"), loadedAt = 0, endT = null;
     // the jukebox page says hello as soon as it loads; if it hasn't in 7 seconds, play YouTube directly instead
     var wrapT = useWrap ? setTimeout(function () {
@@ -935,6 +980,9 @@
     function goBlind() {
       if (p.dead || p.got || p.everPlayed) { if (!p.dead && !p.got && !loadedAt) blindT = setTimeout(goBlind, 3000); return; }
       if (!loadedAt) { blindT = setTimeout(goBlind, 3000); return; }
+      // If our own player.html wrapper confirmed API mode (wrapApi === true) yet never sent a tick,
+      // wait for the watchdog to report a stall instead of scrolling lyrics over silence.
+      if (p.wrapped && p.wrapApi) return;
       p.blind = true; p.everPlayed = true; clearTimeout(dog);
       // the tape usually starts a second or two after its page appears
       var tStart = Math.max(0, (performance.now() - loadedAt) / 1000 - 2);
@@ -954,7 +1002,7 @@
       if (!(/^https:\/\/www\.youtube(-nocookie)?\.com$/.test(from) || (p.wrapped && from === wrapOrigin))) return;
       var d = e.data; try { d = typeof d === "string" ? JSON.parse(d) : d; } catch (x) { return; }
       if (!d) return;
-      if (d.event === "snk-wrap-ready") { p.wrapOK = true; clearTimeout(wrapT); return; }
+      if (d.event === "snk-wrap-ready") { p.wrapOK = true; p.wrapApi = !!d.api; clearTimeout(wrapT); return; }
       if (d.event === "snk-tick") {
         if (!p.got) { p.got = true; if (p.blind) { p.blind = false; clearTimeout(endT); } }
         if (typeof d.dur === "number" && d.dur > 0) p.dur = d.dur;
@@ -999,9 +1047,11 @@
     return p;
   }
   function housePlayer(h) {
-    var AC = window.AudioContext || window.webkitAudioContext, ctx = null, ownCtx = false;
-    try { if (AC) { ctx = new AC(); ownCtx = true; } } catch (e) {}
-    if (!ctx && audioReady()) ctx = ac;
+    var ctx = audioReady() ? ac : null, ownCtx = false;
+    if (!ctx) {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      try { if (AC) { ctx = new AC(); ownCtx = true; } } catch (e) {}
+    }
     var p = { kind: "house", dur: HOUSE_DUR, dead: false, stats: function () { return { clockSrc: "WebAudio", reportIntervalMs: 0, lastCorrMs: 0, rmsJitterMs: 0, rate: 1, stalled: false }; } };
     if (!ctx) { setTimeout(function () { if (!p.dead) h.error("audio"); }, 100); p.time = function () { return 0; }; p.playing = function () { return false; }; p.pause = p.resume = p.seek = function () {}; p.stop = function () { p.dead = true; }; return p; }
     if (ctx.state === "suspended") { try { ctx.resume(); } catch (e) {} }
@@ -1019,16 +1069,20 @@
       if (!last) { kick(at); kick(at + beat * 2); hit(at + beat, 0.12, 0.12, "bandpass", 1800); hit(at + beat * 3, 0.12, 0.12, "bandpass", 1800); for (var e = 0; e < 8; e++) hit(at + e * beat / 2, 0.03, 0.04, "highpass", 7000); }
       if (b >= 2 && b < 18 && b % 2 === 0) { var m = MEL[(b / 2 - 1) % 4]; for (var n = 0; n < 8; n++) note(m[n], at + n * 0.45, 0.4, 0.05, "square"); }
     }
-    var endT = setTimeout(function () { if (!p.dead) h.ended(); }, (HOUSE_DUR + 0.4) * 1000), paused = false;
+    var paused = false, ended = false;
+    var endIv = setInterval(function () {
+      if (p.dead || paused || ended) return;
+      if (p.time() >= HOUSE_DUR + 0.4) { ended = true; clearInterval(endIv); h.ended(); }
+    }, 250);
     var playT = setTimeout(function () { if (!p.dead) h.playing(); }, 200);
-    p.time = function () { return ctx.currentTime - t0; };
+    p.time = function () { return Math.max(0, ctx.currentTime - t0); };
     p.playing = function () { return !paused; };
-    p.pause = function () { if (p.dead || paused) return; paused = true; clearTimeout(endT); try { ctx.suspend(); } catch (e) {} };
-    p.resume = function () { if (p.dead || !paused) return; paused = false; try { ctx.resume(); } catch (e) {} endT = setTimeout(function () { if (!p.dead) h.ended(); }, Math.max(0, HOUSE_DUR + 0.4 - p.time()) * 1000); };
+    p.pause = function () { if (p.dead || paused) return; paused = true; try { ctx.suspend(); } catch (e) {} };
+    p.resume = function () { if (p.dead || !paused) return; paused = false; try { ctx.resume(); } catch (e) {} };
     p.seek = function () {};
     p.stop = function () {
       if (p.dead) return;
-      p.dead = true; clearTimeout(endT); clearTimeout(playT);
+      p.dead = true; clearInterval(endIv); clearTimeout(playT);
       for (var i = 0; i < nodes.length; i++) { try { nodes[i].stop(); } catch (e) {} }
       nodes.length = 0;
       try { out.disconnect(); } catch (e) {}
@@ -1558,10 +1612,21 @@
       }, 60);
       CHK.raf = requestAnimationFrame(checkFrame);
     } else {
-      CHK = { kind: "wa", lag: prefs.lagWA, next: ac.currentTime + 0.5, flashes: [], timer: null, raf: null, taps: [] };
+      var chk = CHK = { kind: "wa", lag: prefs.lagWA, next: 0, flashes: [], timer: null, raf: null, taps: [] };
       drawCheck(); $("chkLamp").hidden = false;
-      CHK.timer = setInterval(checkSchedule, 80); checkSchedule();
-      CHK.raf = requestAnimationFrame(checkFrame);
+      function beginWaCheck() {
+        if (CHK !== chk) return;
+        chk.next = ac.currentTime + 0.5;
+        chk.timer = setInterval(checkSchedule, 80); checkSchedule();
+        chk.raf = requestAnimationFrame(checkFrame);
+      }
+      if (ac.state === "suspended" && typeof ac.resume === "function") {
+        var rp = ac.resume();
+        if (rp && typeof rp.then === "function") rp.then(beginWaCheck, beginWaCheck);
+        else beginWaCheck();
+      } else {
+        beginWaCheck();
+      }
     }
   }
   function drawCheck() {
@@ -1590,9 +1655,9 @@
         ? ts.performanceTime + (at - ts.contextTime) * 1000
         : performance.now() + (at - ac.currentTime) * 1000;
       CHK.flashes.push(flashPerf);
-      CHK.next += 0.8;
+      CHK.next += 1.4;
     }
-    var old = performance.now() - 3000; CHK.flashes = CHK.flashes.filter(function (f) { return f > old; });
+    var old = performance.now() - 3500; CHK.flashes = CHK.flashes.filter(function (f) { return f > old; });
   }
   function checkFrame() {
     if (!CHK) return;
@@ -1615,19 +1680,20 @@
     if (!CHK) return;
     var err = null;
     if (CHK.kind === "yt" && CHK.player) {
+      if (CHK.player.blind) { say("YouTube clock isn't reporting on this TV — adjust with LEFT / RIGHT.", "Sound check", 3000); return; }
       var t = CHK.player.time();
       if (t < 1.6) return;
-      var k = Math.round((t - 2.0) / 0.8);
-      err = t - (2.0 + k * 0.8);
+      var rem = ((t - 2.0) % 0.8 + 0.8) % 0.8;
+      err = rem > 0.55 ? rem - 0.8 : rem;
     } else if (CHK.flashes && CHK.flashes.length) {
       var now = performance.now(), best = 1e9;
       for (var i = 0; i < CHK.flashes.length; i++) {
         var d = (now - CHK.flashes[i]) / 1000;
-        if (Math.abs(d) < Math.abs(best)) best = d;
+        if (d >= -0.35 && d <= 1.05 && Math.abs(d) < Math.abs(best)) best = d;
       }
-      if (Math.abs(best) < 0.45) err = best;
+      if (best < 1e8) err = best;
     }
-    if (err == null || Math.abs(err) > 0.45) return;
+    if (err == null || err < -0.35 || err > 1.05) return;
     CHK.taps.push(err);
     if (CHK.taps.length > 8) CHK.taps.shift();
     var sorted = CHK.taps.slice().sort(function (a, b) { return a - b; });
@@ -1685,9 +1751,9 @@
   }
   function endIntermission(start) { if (!INT) return; clearInterval(INT.t); INT = null; clearScreen(); if (start) startNext(); }
 
-  // ---------- flag-gated debug hook (enable with ?debug=1 or localStorage["snk-debug"]="true") ----------
+  // ---------- flag-gated debug hook (enable with ?debug=1 or localStorage["lr2-snk-debug"]="true") ----------
   function isDebug() {
-    try { return location.search.indexOf("debug=1") !== -1 || !!store.get("snk-debug", false); } catch (e) { return false; }
+    try { return /[?&]debug=1(?:&|$)/.test(location.search || "") || !!store.get("snk-debug", false); } catch (e) { return false; }
   }
   if (isDebug()) {
     window.__snk = {
@@ -1698,7 +1764,11 @@
         var st = S.player.stats ? S.player.stats() : {};
         return { kind: S.player.kind, time: S.player.time(), playing: S.player.playing(), clockSrc: st.clockSrc, reportIntervalMs: st.reportIntervalMs, lastCorrMs: st.lastCorrMs };
       },
-      prefs: function () { return prefs; },
+      prefs: function () {
+        var out = {};
+        for (var k in prefs) if (Object.prototype.hasOwnProperty.call(prefs, k)) out[k] = (k === "ytKey" || k === "pkey") ? (prefs[k] ? "[redacted]" : "") : prefs[k];
+        return out;
+      },
       toggleHud: toggleTimingHud,
       nudge: nudge
     };
@@ -1750,29 +1820,33 @@
     } else if (SC === "sing" && CHK) {
       if (k === KEY.LEFT) { CHK.lag = Math.max(-0.3, Math.round((CHK.lag - 0.02) * 100) / 100); drawCheck(); }
       else if (k === KEY.RIGHT) { CHK.lag = Math.min(1, Math.round((CHK.lag + 0.02) * 100) / 100); drawCheck(); }
-      else if (k === KEY.DOWN) checkTap();
-      else if (k === KEY.OK) endCheck(true);
-      else if (k === KEY.BACK || k === KEY.ESC || k === KEY.BKSP) endCheck(false);
+      else if (!e.repeat && k === KEY.DOWN) checkTap();
+      else if (!e.repeat && k === KEY.OK) endCheck(true);
+      else if (!e.repeat && (k === KEY.BACK || k === KEY.ESC || k === KEY.BKSP)) endCheck(false);
     } else if (SC === "sing" && INT) {
+      if (e.repeat) return;
       if (k === KEY.OK || k === KEY.PLAY || k === KEY.PP) { sfx("bell"); endIntermission(true); }
       else if (k === KEY.BACK || k === KEY.ESC || k === KEY.BKSP || k === KEY.STOP) { endIntermission(false); fadeThen(showBar); }
       else if (k === KEY.RED) {
-        var gone = queue.shift(); rememberQueue(); sfx("flip");
+        var gone = queue.shift(); rememberQueue(); prefetchSoon(); sendState(true); sfx("flip");
         if (queue.length) { INT.left = 15; drawInt(); flashSay(gone); }
         else { endIntermission(false); fadeThen(function () { showBar(); say("That's the list done. Who's next?"); }); }
       }
     } else if (SC === "sing") {
-      if (!S) return;
+      if (!S) {
+        if (!e.repeat && (k === KEY.RED || k === KEY.STOP || k === KEY.BACK || k === KEY.ESC || k === KEY.BKSP)) fadeThen(showBar);
+        return;
+      }
       wakeStageChrome();
-      if (k === KEY.RED || k === KEY.STOP || k === KEY.BACK || k === KEY.ESC || k === KEY.BKSP) { if (S.loading) { stopSong(); fadeThen(showBar); } else finishSong(false); }
+      if (!e.repeat && (k === KEY.RED || k === KEY.STOP || k === KEY.BACK || k === KEY.ESC || k === KEY.BKSP)) { if (S.loading) { stopSong(); fadeThen(showBar); } else finishSong(false); }
       else if (S.loading) return;
-      else if (k === KEY.INFO) toggleTimingHud();
-      else if (k === KEY.GREEN) syncLineNow();
-      else if (k === KEY.CH_UP) swapTape(1);
-      else if (k === KEY.CH_DOWN) swapTape(-1);
-      else if (k === KEY.OK || k === KEY.PP) { if (S.player.playing()) S.player.pause(); else { if (S.flash === "PAUSED — OK TO RESUME") { S.flash = ""; clearTimeout(osdT); } S.player.resume(); } }
-      else if (k === KEY.PLAY) { if (!S.player.playing()) { if (S.flash === "PAUSED — OK TO RESUME") { S.flash = ""; clearTimeout(osdT); } S.player.resume(); } }
-      else if (k === KEY.PAUSE) { if (S.player.playing()) S.player.pause(); }
+      else if (!e.repeat && k === KEY.INFO) toggleTimingHud();
+      else if (!e.repeat && k === KEY.GREEN) syncLineNow();
+      else if (!e.repeat && k === KEY.CH_UP) swapTape(1);
+      else if (!e.repeat && k === KEY.CH_DOWN) swapTape(-1);
+      else if (!e.repeat && (k === KEY.OK || k === KEY.PP)) { if (S.player.playing()) S.player.pause(); else { if (S.flash === "PAUSED — OK TO RESUME") { S.flash = ""; clearTimeout(osdT); } S.player.resume(); } }
+      else if (!e.repeat && k === KEY.PLAY) { if (!S.player.playing()) { if (S.flash === "PAUSED — OK TO RESUME") { S.flash = ""; clearTimeout(osdT); } S.player.resume(); } }
+      else if (!e.repeat && k === KEY.PAUSE) { if (S.player.playing()) S.player.pause(); }
       else if (k === KEY.LEFT) nudge(-1, !!e.repeat);
       else if (k === KEY.RIGHT) nudge(1, !!e.repeat);
       else if (k === KEY.RW) S.player.seek(-10);
@@ -1786,13 +1860,15 @@
     var el = e.target.closest ? e.target.closest(".f") : null;
     if (el && scope().contains(el)) { var was = cur() === el; setFocus(el, true); if (was || !el.classList.contains("tab")) activate(el); return; }
     if (osk || !$("modal").hidden) return;
-    if (SC === "sing" && CHK) endCheck(true);
+    if (SC === "sing" && CHK) return;
     else if (SC === "sing" && INT) endIntermission(true);
     else if (SC === "sing" && S && !S.loading) { if (S.player.playing()) S.player.pause(); else { if (S.flash === "PAUSED — OK TO RESUME") { S.flash = ""; clearTimeout(osdT); } S.player.resume(); } }
   });
   window.addEventListener("resize", fit);
+  window.addEventListener("online", function () { if (line && line.reconnect) line.reconnect(); });
+  document.addEventListener("visibilitychange", function () { if (!document.hidden && line && line.reconnect) line.reconnect(); });
   pix = new PixLyrics($("lyCv"));
-  applyLights(); setInterval(applyLights, 60000);
+  applyLights(); var lightsIv = setInterval(applyLights, 60000);
   try { lineStart(); } catch (e) {}
   if (queue.length > 0) prefetchSoon();
 
@@ -1824,11 +1900,26 @@
     if (FSN && typeof FSN.isWalking === "function" && FSN.isWalking()) $("fade").classList.remove("on"); else setTimeout(function () { $("fade").classList.remove("on"); }, 350);
   }
   try { if (document.fonts && document.fonts.load) { var opened = false, o1 = function () { if (!opened) { opened = true; open(); } }; Promise.all([document.fonts.load("32px \"LR Dot\""), document.fonts.load("600 40px \"LR Sign\""), document.fonts.load("bold 19px SNKPix")]).then(o1, o1); setTimeout(o1, 2500); } else open(); } catch (e) { open(); }
-  setInterval(function () { if (SC === "bar" || SC === "book") lastCall(); }, 30000);
+  var lastCallIv = setInterval(function () { if (SC === "bar" || SC === "book") lastCall(); }, 30000);
   function onWorldChange() {
     setWet();
     applyLights();
     if (SC === "sing" && prefs.screen !== "classic") paintWindow();
   }
-  onWorldChange(); WORLD.watch(onWorldChange);
+  onWorldChange(); var stopWatch = WORLD.watch(onWorldChange);
+  function disposeAll() {
+    clearInterval(barMusicIv); clearInterval(stateIv); clearInterval(lightsIv); clearInterval(lastCallIv);
+    clearInterval(scoreIv); clearTimeout(autoNext); clearTimeout(prefT); clearTimeout(helloT);
+    if (stopWatch) stopWatch();
+    lineStop();
+    if (CHK) endCheck(false);
+    if (INT) endIntermission(false);
+    if (S) stopSong();
+    if (barRoom && barRoom.destroy) barRoom.destroy();
+    if (typeof SCORE === "object" && SCORE && SCORE.close) SCORE.close();
+    if (ac) { try { var p = ac.close(); if (p && typeof p.catch === "function") p.catch(function () {}); } catch (e) {} ac = null; }
+    if (lrcDb) { try { lrcDb.close(); } catch (e) {} lrcDb = null; }
+  }
+  window.pellDispose = disposeAll;
+  window.addEventListener("pagehide",function(e){if(!e.persisted)disposeAll()});
   FSN.ackBoot("karaoke", APP_VERSION);

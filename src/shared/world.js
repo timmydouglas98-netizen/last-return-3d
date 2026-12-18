@@ -12,7 +12,7 @@
     function lset(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
     function prefs() { var p = lj("fnv-prefs", {}); return p && typeof p === "object" ? p : {}; }
     function wxNow() { var w = lj("fnv-wx", null); return w && typeof w.t === "number" && typeof w.key === "string" ? w : null; }
-    function placeKey(p) { return p && typeof p.lat === "number" && typeof p.lon === "number" ? p.lat.toFixed(2) + "," + p.lon.toFixed(2) : ""; }
+    function placeKey(p) { return p && typeof p.lat === "number" && typeof p.lon === "number" && isFinite(p.lat) && isFinite(p.lon) ? p.lat.toFixed(2) + "," + p.lon.toFixed(2) : ""; }
     function codeKind(code) {
       if (code == null) return "clear";
       if (code >= 95) return "storm";
@@ -34,9 +34,21 @@
     function dayOfYear(d) { return Math.floor((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(d.getFullYear(), 0, 1)) / 864e5) + 1; }
     function dayKey(d) { return d.getFullYear() * 400 + d.getMonth() * 32 + d.getDate(); }
 
+    function shiftedDayKey(d, cutoff) {
+      d = d || new Date();
+      return dayKey(new Date(d.getFullYear(), d.getMonth(), d.getDate() - (d.getHours() < cutoff ? 1 : 0)));
+    }
+
     // Pell Lake's sun, in minutes after local midnight. Roughly 45° north: 8½ hours of light at midwinter, 15½ at midsummer.
     function sun(d) {
       d = d || new Date();
+      var p = prefs();
+      if (p.sky === "live") {
+        var w = wxNow();
+        if (w && w.key === placeKey(p.wxPlace) && Date.now() - w.t < 24 * 3600 * 1000 && typeof w.rise === "number" && typeof w.set === "number") {
+          return { rise: w.rise, set: w.set };
+        }
+      }
       var len = 12 + 3.6 * Math.cos(2 * Math.PI * (dayOfYear(d) - 172) / 365.25), noon = 12 * 60 + 20;
       return { rise: Math.round(noon - len * 30), set: Math.round(noon + len * 30) };
     }
@@ -86,6 +98,16 @@
       if ((h >= 21 || h < 9) && (k === "clear" || k === "cloudy" || k === "overcast") && hash(day, block, 19) < 0.35) k = "fog";
       return k;
     }
+    // Reconstruct yesterday's surface from the same local calendar after a restart.
+    function traces(d) {
+      d = d || new Date();
+      var prev = new Date(d.getTime() - 4 * 3600000), yesterday = new Date(d);
+      yesterday.setDate(d.getDate() - 1);
+      var pin = prefs().sky, auto = !pin || pin === 'town';
+      return {wet:auto && /rain|storm|drizzle/.test(townWeather(prev)),
+        snow:auto && townWeather(yesterday)==='snow' && season(d)!=='summer',
+        week:Math.floor(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/604800000)};
+    }
     function weather(d) {
       var p = prefs(), s = p.sky || "town";
       if (KINDS.indexOf(s) !== -1) return s;
@@ -95,7 +117,7 @@
       }
       return townWeather(d);
     }
-    function look() { return outLook(mode(), weather()); }
+    function look(d) { return typeof outLook === "function" ? outLook(mode(d), weather(d)) : { mode: mode(d), weather: weather(d) }; }
 
     // the clock in the corner, Pell Lake style: THU 17 DEC  ·  8:41 PM  ·  FOG
     var DAYS = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"], MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
@@ -113,7 +135,7 @@
     function oddKind(day) { return hash(day, 101) < 0.22 ? ["phone", "tape", "away", "song"][Math.floor(hash(day, 103) * 4)] : ""; }
     function odd(kind, d) {
       d = d || new Date();
-      var night = new Date(d.getTime() - 6 * 3600 * 1000), day = dayKey(night);
+      var day = shiftedDayKey(d, 6);
       var tonight = oddKind(day);
       if (kind !== tonight) return false;
       if (kind === "phone") {
@@ -144,8 +166,9 @@
         x.onload = function () {
           busy = false;
           try {
-            if (x.status && x.status !== 200) { lastFail = Date.now(); return; }
-            var j = JSON.parse(x.responseText), c = j.current || {}, dy = j.daily || {};
+            if (x.status !== 200) { lastFail = Date.now(); return; }
+            var j = JSON.parse(x.responseText), c = j && j.current || {}, dy = j && j.daily || {};
+            if (typeof c.weather_code !== "number" || !isFinite(c.weather_code)) { lastFail = Date.now(); return; }
             var before = weather();
             var prev = wxNow(), same = prev && prev.key === key;
             var rise = isoMins((dy.sunrise || [])[0]), set = isoMins((dy.sunset || [])[0]);
@@ -157,7 +180,7 @@
             if (done && weather() !== before) done();
           } catch (e) { lastFail = Date.now(); }
         };
-        x.onerror = x.ontimeout = function () { busy = false; lastFail = Date.now(); };
+        x.onerror = x.ontimeout = x.onabort = function () { busy = false; lastFail = Date.now(); };
         x.send();
       } catch (e) { busy = false; lastFail = Date.now(); }
     }
@@ -165,8 +188,9 @@
     function watch(fn) {
       var last = mode() + "|" + weather();
       function check() { var now = mode() + "|" + weather(); if (now !== last) { last = now; fn(); } }
-      setInterval(function () { check(); refresh(check); }, 30000);
+      var iv = setInterval(function () { if (document.hidden) return; check(); refresh(check); }, 30000);
       refresh(check);
+      return function stop() { clearInterval(iv); };
     }
     // One sound setting for the whole strip (kept with the store's: fnv-prefs sound + quiet). Blue cycles it everywhere.
     function sound() { var p = prefs(); return p.sound === false ? "off" : p.quiet ? "quiet" : "on"; }
@@ -178,7 +202,7 @@
     var SOUND_WORDS = { on: "Sound on", quiet: "Sound quiet", off: "Sound off" };
 
     // The night log: what you rented and sang tonight (a night runs 6pm to 6am), shown when you leave Pell Lake.
-    function nightKey(d) { return dayKey(new Date((d || new Date()).getTime() - 6 * 3600 * 1000)); }
+    function nightKey(d) { return shiftedDayKey(d, 6); }
     function log(kind, text) {
       try {
         var n = lj("lr-night", null), k = nightKey();
@@ -188,6 +212,14 @@
         else { n.items.push({ k: kind, t: t, d: Date.now() }); }
         n.items = n.items.slice(-12); lset("lr-night", n);
       } catch (e) {}
+    }
+    function recent(kind) {
+      var prev=lastNight(),all=(prev&&prev.items||[]).concat(tonight());
+      for(var i=all.length-1;i>=0;i--){
+        var item=all[i];
+        if(item&&item.k===kind&&typeof item.t==='string'&&Date.now()-item.d<7*86400000)return item.t;
+      }
+      return '';
     }
     function tonight() { var n = lj("lr-night", null); return n && n.night === nightKey() && n.items ? n.items : []; }
     // Last night, as the log kept it: tonight's entry until a new night is written, then the copy kept aside.
@@ -201,7 +233,7 @@
     // ---------- the town's days ----------
     // A day in Pell Lake starts at 5am. The first time you arrive on a new day you get its card: the date, the sky,
     // one notice from the Pell Lake Courier, and a line about last time.
-    function townDay(d) { return dayKey(new Date((d || new Date()).getTime() - 5 * 3600 * 1000)); }
+    function townDay(d) { return shiftedDayKey(d, 5); }
     function newDay() { return lj("lr-day", 0) !== townDay(); }
     function markDay() { lset("lr-day", townDay()); }
     var COURIER = {
@@ -265,8 +297,8 @@
     function notice(d) {
       var news=district(d).notice;if(news)return news;
       d = d || new Date();
-      var day = townDay(d), mo = d.getMonth(), r = hash(day, 211);
-      var kind = oddKind(dayKey(new Date(d.getTime() - 6 * 3600 * 1000)));
+      var day = townDay(d), r = hash(day, 211);
+      var kind = oddKind(day);
       if (kind && COURIER[kind] && hash(day, 223) < 0.5) return COURIER[kind];
       if (!kind && r < 0.04) return COURIER.rare[Math.floor(hash(day, 227) * COURIER.rare.length)];
       var pool = r < 0.45 ? COURIER.season[seasons.indexOf(season(d))] : COURIER.all;
@@ -289,6 +321,6 @@
       for (var i = 0; i < WALKS.length; i++) { var f = (s - WALKS[i] * 60) / WALK_S; if (f >= 0 && f < 1) return f; }
       return -1;
     }
-    return { season:season, district:district, log: log, tonight: tonight, lastNight: lastNight, newDay: newDay, markDay: markDay, notice: notice, forecast: forecast, walker: walker, sound: sound, cycleSound: cycleSound, soundWords: SOUND_WORDS, town: TOWN, kinds: KINDS, words: WORDS, mode: mode, modeAt: modeAt, sun: sun, weather: weather, townWeather: townWeather,
+    return { recent:recent, traces:traces, season:season, district:district, log: log, tonight: tonight, lastNight: lastNight, newDay: newDay, markDay: markDay, notice: notice, forecast: forecast, walker: walker, sound: sound, cycleSound: cycleSound, soundWords: SOUND_WORDS, town: TOWN, kinds: KINDS, words: WORDS, mode: mode, modeAt: modeAt, sun: sun, weather: weather, townWeather: townWeather,
       look: look, stamp: stamp, odd: odd, refresh: refresh, watch: watch, codeKind: codeKind };
   })();

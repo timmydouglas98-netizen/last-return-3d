@@ -51,7 +51,17 @@ function createPlaybackClock(opts) {
   }
 
   function rawTime(now) {
-    if (seeking) return seeking.target;
+    if (seeking) {
+      if ((now - seeking.at) >= SEEK_TIMEOUT_MS) {
+        t0 = seeking.target;
+        at = now;
+        rate = 1;
+        lastTime = t0;
+        seeking = null;
+      } else {
+        return seeking.target;
+      }
+    }
     if (state === 1 && !paused && !stalled) {
       var dt = (now - at) / 1000;
       if (dt < 0) dt = 0;
@@ -123,6 +133,7 @@ function createPlaybackClock(opts) {
 
   function resume() {
     var now = nowFn();
+    if (seeking) { t0 = seeking.target; lastTime = t0; seeking = null; }
     paused = false;
     state = 1;
     at = now;
@@ -217,9 +228,10 @@ function createPlaybackClock(opts) {
     }
 
     // Micro-stall detection while playing (state === 1)
+    var stallLimit = clockSrc === "infoDelivery" ? 480 : STALL_MS;
     var unchanged = lastReported !== null && Math.abs(reportedSec - lastReported) < STALL_EPS;
     if (unchanged) {
-      if (!stalled && (now - lastReportedChangeAt) >= STALL_MS) {
+      if (!stalled && (now - lastReportedChangeAt) >= stallLimit) {
         t0 = rawTime(now);
         at = now;
         rate = 1;

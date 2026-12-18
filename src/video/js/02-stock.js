@@ -63,7 +63,7 @@
     if (!isObj(p.subOffsets)) p.subOffsets = {};
     Object.keys(p.subOffsets).forEach(function (k) { if (!numIn(p.subOffsets[k], -600000, 600000)) delete p.subOffsets[k]; });
     if (!isObj(p.listRoles)) delete p.listRoles;
-    else Object.keys(p.listRoles).forEach(function (k) { if (typeof p.listRoles[k] !== "string") delete p.listRoles[k]; });
+    else Object.keys(p.listRoles).forEach(function (k) { if (["aisle", "back", "night", "day", "off"].indexOf(p.listRoles[k]) === -1) delete p.listRoles[k]; });
     var w = p.wxPlace;
     if (w !== undefined && !(isObj(w) && typeof w.name === "string" && numIn(w.lat, -90, 90) && numIn(w.lon, -180, 180))) delete p.wxPlace;
     return p;
@@ -177,11 +177,12 @@
   }
   function arr(x) { return Array.isArray(x) ? x : (x ? [x] : []); }
   function fromMeta(m) {
+    if (!m || typeof m !== "object") return { id: "", type: "movie", name: "", year: 0, genres: [], runtime: 0, blurb: "", poster: "" };
     return {
-      id: m.imdb_id || m.id, type: m.type || "movie", name: m.name,
+      id: typeof (m.imdb_id || m.id) === "string" ? (m.imdb_id || m.id) : "", type: m.type === "series" ? "series" : "movie", name: typeof m.name === "string" ? m.name : "",
       year: parseInt(m.releaseInfo || m.year, 10) || 0,
-      genres: arr(m.genres || m.genre), runtime: parseInt(m.runtime, 10) || 0,
-      blurb: m.description || "", poster: webUrl(m.poster)
+      genres: arr(m.genres || m.genre).filter(function (g) { return typeof g === "string" && g; }), runtime: parseInt(m.runtime, 10) || 0,
+      blurb: typeof m.description === "string" ? m.description : "", poster: webUrl(m.poster)
     };
   }
   // the shelves from last time, shown straight away while Stremio is asked for today's stock
@@ -408,7 +409,13 @@
       var kept = onSample ? [] : items.filter(function (it) { return it.aisles.some(mine); });
       ["day", "night", "back"].forEach(function (r) { (roleItems[r] || []).forEach(function (it) { if (kept.indexOf(it) === -1) kept.push(it); }); });
       items = []; byId = {};
-      kept.forEach(function (it) { it.aisles = it.aisles.filter(mine); it.rk = {}; byId[it.id] = it; items.push(it); });
+      kept.forEach(function (it) {
+        it.aisles = it.aisles.filter(mine);
+        var keepRk = {};
+        if (it.rk) Object.keys(it.rk).forEach(function (k) { if (k === "staff" || k.indexOf("addon") === 0) keepRk[k] = it.rk[k]; });
+        it.rk = keepRk;
+        byId[it.id] = it; items.push(it);
+      });
       res.forEach(function (r) { placeBatch(r.key, r.batches); });
       fillPosters();
       live = true; onSample = false;

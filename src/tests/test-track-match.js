@@ -8,9 +8,7 @@ var path = require("path");
 var modPath = path.join(__dirname, "..", "karaoke", "track-match.js");
 var modSrc = fs.readFileSync(modPath, "utf8");
 
-function norm(s) {
-  return String(s || "").toLowerCase().replace(/\(.*?\)|\[.*?\]/g, " ").replace(/&/g, " and ").replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim();
-}
+var norm = new Function(fs.readFileSync(path.join(__dirname,"../karaoke/book.js"),"utf8").split("// ---------- the songbook")[0]+";return norm")();
 function firstArtist(a) {
   return String(a || "").split(/\s+(?:&|feat\.?|ft\.?|with|and)\s+|,\s*/i)[0];
 }
@@ -101,7 +99,9 @@ function assertNear(actual, expected, tol, msg) {
   );
 })();
 
-// 2. nearestDurDiff & rankVideos tests
+assertEq(tm.parseDescIntroSec("0:10 Start your free trial"), null, "ignore promotional text");
+assertEq(tm.rankVideos([{id:"jp",title:"夜空 (Instrumental)",ch:"月光",rank:0}],{a:"月光",t:"夜空"},"back",[])[0].official,true,"Japanese channel");
+ // 2. nearestDurDiff & rankVideos tests
 (function testRankVideos() {
   assertEq(tm.nearestDurDiff(200, [198, 205]), 2, "nearestDurDiff picks closest duration");
   assertEq(tm.nearestDurDiff(200, 203), 3, "nearestDurDiff handles single number");

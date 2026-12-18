@@ -203,8 +203,9 @@
     list.slice(0, shown).forEach(function (it, i) { groups[i % nRows].push({ it: it, i: i }); });
     // back to the start of each shelf before swapping the tapes, while the layout is still clean;
     // doing it after made the TV lay out every shelf again, once per shelf
-    [0, 1, 2].forEach(function (n) { var el = $("shelf" + n); if (el.scrollLeft) el.scrollLeft = 0; });
+    [0, 1, 2].forEach(function (n) { var el = $("shelf" + n); if (el.scrollLeft) el.scrollLeft = 0; el._loadedRange = null; });
     document.querySelector(".fixture").classList.toggle("faces", faces);
+    document.querySelector(".fixture").setAttribute("data-rack", aisle);
     [0, 1, 2].forEach(function (n) {
       var el = $("shelf" + n);
       el.className = "shelf" + (faces ? " faceout" : "");
@@ -215,7 +216,7 @@
     var a = allAisles().filter(function (x) { return x.key === aisle; })[0];
     var label = a ? a.label : "";
     var painted = $("painted");
-    painted.textContent = label.toLowerCase();
+    painted.textContent = ({hold:"Reservation cards",cw:"Partly rewound",staff:"Staff picks"}[aisle] || label).toLowerCase();
     painted.style.fontSize = "";
     if (painted.scrollWidth > painted.clientWidth && painted.clientWidth) {
       var fs = parseFloat(getComputedStyle(painted).fontSize) || 60;
@@ -299,9 +300,9 @@
           if(k>=i0&&k<=i1||!tapes[k])continue;
           var cover=tapes[k].querySelector('.cover[data-loading]');
           if(cover){
-            var img=cover.querySelector('img');if(img)img.remove();
+            if(cover._pending){try{cover._pending.src=''}catch(x){} cover._pending=null;}
+            var img=cover.querySelector('img');if(img){try{img.src=''}catch(x){} img.remove();}
             cover.classList.remove('has-poster');cover.removeAttribute('data-loading');
-            cover._pending=null;
           }
         }
         sh._loadedRange=[i0,i1];
@@ -412,6 +413,7 @@
     img.alt = "";
     cov._pending=img;
     img.onload = function () { if(cov._pending!==img)return; cov._pending=null;cov.insertBefore(img, cov.firstChild); cov.classList.add("has-poster"); };
+    img.onerror = function () { if(cov._pending!==img)return; cov._pending=null; cov.removeAttribute("data-loading"); };
     img.src = cov.getAttribute("data-poster");
   }
   // Holding an arrow sends repeats faster than the TV can draw. Move once per drawn frame; if more presses arrive
@@ -503,7 +505,7 @@
     var u = ytStored("snk-player-url");
     if (typeof u === "string" && u) return u;
     var base = ytStored("snk-phone-url");
-    if (typeof base === "string" && base) return base.replace(/index\.html$/, "") + "player.html";
+    if (typeof base === "string" && base) return base.replace(/index\.html$/, "").replace(/\/?$/, "/") + "player.html";
     return YT_WRAP_DEFAULT;
   }
   function ytUrlOrigin(u) {
@@ -548,6 +550,7 @@
   function playTrailer(it, ids) {
     closeTrailer();
     stopHum();
+    if (typeof videoRoom === "object" && videoRoom && videoRoom.active) videoRoom.active(false);
     var el = document.createElement("div"); el.className = "trailer-view";
     document.body.appendChild(el);
     var tv = trailerView = { el: el, n: 0, osdT: 0 };
@@ -573,6 +576,10 @@
     pruneYtFrames();
     if (modal) modalFocus(true);
     if (prefs.sound && !P && !sleepHold) startHum(true);
+    if (!P) {
+      if (atDoor && typeof videoRoom === "object" && videoRoom && videoRoom.active) videoRoom.active(true);
+      else if (!atDoor && typeof redrawRack === "function") redrawRack();
+    }
     if (typeof storeMusic === "function") storeMusic();
     if (typeof updateClockState === "function") updateClockState();
   }
