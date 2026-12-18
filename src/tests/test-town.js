@@ -2,7 +2,15 @@
 // 2048x1024 atlas + texSubImage2D partial uploads, capacity of the reusable
 // animation buffer, skybox & Pell Lake horizon bounds, halo colours, and WORLD.odd() props.
 const fs=require('fs'),vm=require('vm'),assert=require('assert')
-let batches=[],draws=[],staticMeshes=[],allocBytes=0,deletedShaders=0,fullUploads=0,subUploads=[],clearCol=null,videoPlaceholders=0,createdCanvases=[]
+let batches=[],draws=[],staticMeshes=[],allocBytes=0,deletedShaders=0,fullUploads=0,subUploads=[],clearCol=null,videoPlaceholders=0,createdCanvases=[],atlasTiles=[],usedTiles=new Map()
+function recordTiles(data){
+ for(let i=0;i<data.length;i+=15){
+  const x=Math.round(data[i+11]*2048-1),y=Math.round(data[i+12]*1024-1)
+  const w=Math.round(data[i+13]*2048+2),h=Math.round(data[i+14]*1024+2)
+  const k=`${x},${y},${w},${h}`
+  if(!usedTiles.has(k))usedTiles.set(k,{x,y,w,h})
+ }
+}
 const noop=()=>{}
 const gl=new Proxy({
  getShaderParameter:()=>true,getProgramParameter:()=>true,
@@ -13,6 +21,7 @@ const gl=new Proxy({
  bufferData(_,data){
   if(typeof data==='number'){assert(data>0);allocBytes=data;return}
   assert(data.every(Number.isFinite))
+  recordTiles(data)
   batches.push(data.length)
   staticMeshes.push(data)
  },
@@ -20,11 +29,20 @@ const gl=new Proxy({
   assert.equal(offset,0)
   assert(data.byteLength+6*15*4<allocBytes)
   assert(data.every(Number.isFinite))
+  recordTiles(data)
   batches.push(data.length)
  },
  drawArrays(_,start,n){draws.push(n*15)}
 },{get:(o,k)=>o[k]||noop})
+let ctxDepth=0,tileOrigin=[0,0],tileBox=[0,0,0,0]
 const ctx=new Proxy({
+ save(){ctxDepth++},
+ restore(){ctxDepth=Math.max(0,ctxDepth-1)},
+ translate(x,y){if(ctxDepth===1)tileOrigin=[x,y]},
+ rect(x,y,w,h){if(ctxDepth===1)tileBox=[x,y,w,h]},
+ clip(){
+  if(ctxDepth===1)atlasTiles.push({x:tileOrigin[0]+tileBox[0],y:tileOrigin[1]+tileBox[1],w:tileBox[2],h:tileBox[3]})
+ },
  getImageData:()=>({data:[]}),
  createLinearGradient:()=>({addColorStop:noop}),
  fillText(txt){if(txt==='VIDEO')videoPlaceholders++},
@@ -35,12 +53,13 @@ const env={
  document:{createElement:()=>{const c={width:0,height:0,getContext:()=>ctx};createdCanvases.push(c);return c}},
  localStorage:{getItem:()=>null},
  WORLD:{odd:k=>k===activeOdd,season:()=>'winter'},
+ __MODELS__:JSON.parse(require('child_process').execFileSync('python3',[__dirname+'/../pack_models.py'],{encoding:'utf8'})),
  __ART__:[]
 }
 vm.runInNewContext(fs.readFileSync(__dirname+'/../scenes/town.js','utf8'),env)
 const pins=[{x:700},{x:1465},{x:1800}]
 for(let scene=0;scene<3;scene++){
- batches=[];draws=[];staticMeshes=[];allocBytes=0;deletedShaders=0;fullUploads=0;subUploads=[];clearCol=null;videoPlaceholders=0;createdCanvases=[];activeOdd=null
+ batches=[];draws=[];staticMeshes=[];allocBytes=0;deletedShaders=0;fullUploads=0;subUploads=[];clearCol=null;videoPlaceholders=0;createdCanvases=[];activeOdd=null;atlasTiles=[];usedTiles=new Map();ctxDepth=0
  const haloColors=new Set()
  const cv={style:{},getContext:()=>gl}
  const frame=env.neighbourhood(cv,scene)
@@ -85,11 +104,11 @@ for(let scene=0;scene<3;scene++){
   assert(positions[2][2]<positions[0][2]&&positions[2][2]>16.5)
   gl.uniform3f=noop
   // A change of position must not allocate a new atlas or draw other sets.
-  for(let view=0;view<12;view++)for(let tier of [0,2]){
+  for(let view=0;view<17;view++)for(let tier of [0,2]){
    let m={tier},n=draws.length
    frame(11,0,pins,noop,0,true,null,view,m)
    assert.equal(draws.length,n+2)
-   assert.equal(draws[n],staticMeshes[view===2?1:view===6?2:view===5?3:view>=9?4:0].length)
+   assert.equal(draws[n],staticMeshes[view===2?1:view===6?2:view===5||view===16?3:view>=9&&view<=11?4:0].length)
    assert(!m.overflow);assert(m.vertices>0&&m.vertices<80000)
    assert.equal(fullUploads,1)
   }
@@ -102,6 +121,17 @@ for(let scene=0;scene<3;scene++){
    assert(!stats.overflow&&stats.vertices<80000)
    worst=Math.max(worst,stats.vertices)
   }
+  const sounds=[]
+  env.SCORE={cue:id=>sounds.push(id)}
+  for(let second=0;second<48;second++){
+   const stats={tier:0}
+   frame(100+second,0,pins,noop,0,true,null,7,stats)
+   assert(!stats.overflow&&stats.vertices<80000,'bus performance '+second)
+   assert.equal(frame.busActive(),second>=12&&second<46)
+   worst=Math.max(worst,stats.vertices)
+  }
+  assert.deepEqual(sounds,['boots','arrival','brake','slide','fare','slide','depart'])
+  delete env.SCORE
   delete env.Date
   console.log("Largest scheduled sample",worst,"vertices")
   // Verify skybox vertices fall inside z_ndc <= 1.0 and cover y = -8..46,
@@ -185,6 +215,26 @@ for(let scene=0;scene<3;scene++){
   tapeLen=batches[batches.length-1]
   activeOdd=null
   assert(tapeLen>normalLen,'expected WORLD.odd("tape") to add VHS cassette geometry on return counter')
+ }
+ // Verify no rendered texture tile in this scene was overwritten by a different atlas tile
+ for(const r of usedTiles.values()){
+  assert(r.x>=0&&r.y>=0&&r.x+r.w<=2048&&r.y+r.h<=1024,`tile out of atlas bounds: ${JSON.stringify(r)}`)
+  let lastIdx=-1
+  for(let k=0;k<atlasTiles.length;k++){
+   const t=atlasTiles[k]
+   if(t.x===r.x&&t.y===r.y&&t.w===r.w&&t.h===r.h)lastIdx=k
+  }
+  assert(lastIdx>=0,`scene ${scene}: rendered tile not painted in atlas: ${JSON.stringify(r)}`)
+  for(let k=lastIdx+1;k<atlasTiles.length;k++){
+   const o=atlasTiles[k]
+   const overlaps=r.x<o.x+o.w&&o.x<r.x+r.w&&r.y<o.y+o.h&&o.y<r.y+r.h
+   assert(!overlaps,`scene ${scene}: rendered tile (${r.x},${r.y},${r.w},${r.h}) overwritten by (${o.x},${o.y},${o.w},${o.h})`)
+  }
+ }
+ if(scene===0){
+  // Confirm outdoor tree slot (1792,0,256,256) and clerk face slots remain intact
+  assert(usedTiles.has('1792,0,256,256'),'expected street scene to render tree tile at (1792,0,256,256)')
+  assert(usedTiles.has('1984,256,64,64')||usedTiles.has('1984,320,64,64'),'expected street scene to render clerk face tile at (1984,256..384)')
  }
 }
 assert.equal(env.neighbourhood({getContext:()=>null},0),null)

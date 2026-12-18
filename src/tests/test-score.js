@@ -16,7 +16,7 @@ class AC{
  close(){closed++}
 }
 const env={window:{AudioContext:AC},document:{},setInterval(){return ++intervals},clearInterval(){intervals--},clearTimeout(){},setTimeout(){},FIELD_AUDIO:['AA==','AA=='],atob:()=>String.fromCharCode(0),Date:class extends Date{static now(){return 0}}}
-vm.runInNewContext(source,env)
+vm.runInNewContext(source.replace('return {view:function(i){','return {broadcast:broadcast,showAt:showAt,view:function(i){'),env)
 env.SCORE.set({level:'on'})
 env.SCORE.close();resume()
 assert.equal(intervals,0)
@@ -32,3 +32,18 @@ assert.equal(started,before)
 env.SCORE.close()
 assert.equal(intervals,0);assert.equal(closed,2)
 console.log('Audio scheduling, silent mode, stale decode and teardown passed')
+assert.deepEqual([0,3,7,11,13,17,21,23].map(env.SCORE.showAt),
+ ['late','overnight','morning','notices','lunch','drive','requests','late'])
+env.KPLK={}
+env.SCORE.set({level:'on',ambientMix:1,presenter:true})
+decoded=null
+env.SCORE.broadcast(1)
+env.SCORE.broadcast(6)
+assert.equal(typeof decoded,'function')
+const pendingID=decoded
+env.SCORE.set({presenter:false})
+const muted=started
+pendingID({})
+assert.equal(started,muted)
+env.SCORE.close()
+assert.equal(intervals,0)

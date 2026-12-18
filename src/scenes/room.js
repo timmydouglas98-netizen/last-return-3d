@@ -144,29 +144,31 @@ function roomView(root,scene,place,spots,start,choose,back,tick,opts){
   [100,400,1000,2500,5000].forEach(function(ms){fitTimers.push(setTimeout(fitRoom,ms))});
  }
  var meter=roomBudget(),view=0,locked=false,changeAt=0,fadeTimer=0;
- var shots=['The Strip','Closing Time','Lake Road','The Payphone','Last Customer','After Hours','Across the Lake','Last Bus','Room Six','Laundry Night','The Back Lane','Maple Street'];
- var duration=[155,128,195,141,174,152,225,135,164,171,139,184];
+ var shots=['The Strip','Closing Time','Lake Road','The Payphone','Last Customer','After Hours','Across the Lake','Last Bus','Room Six','Laundry Night','The Back Lane','Maple Street','Passenger Seat','Upstairs','Break Room','Christmas Tree','Empty Booth'];
+ var duration=[155,128,195,141,174,152,225,135,164,171,139,184,154,175,162,203,186];
  // Local ambient preferences never replace the store's or bar's sound level.
- var artOpen=false,artRow=0,artPanel,artMode=0,artStart=0,artMix=0,artDim=0,artDraft;
+ var artBank=0,memories=[],presenter=0,artOpen=false,artRow=0,artPanel,artMode=0,artStart=0,artMix=0,artDim=0,artDraft;
  var presets=['Living Town','Still Life','Late Night','Radio','Quiet','Silent'];
  var mixes=['Follow town','KPLK radio','Environment','Silent'];
  if(!scene)try{
   var saved=JSON.parse(localStorage.getItem('pell-art')||'{}');
   function valid(n,max){return n===(n|0)&&n>=0&&n<max?n:0}
+  artBank=valid(saved.bank,3);presenter=valid(saved.presenter,2);
+  if(Array.isArray(saved.memories))memories=saved.memories.slice(0,3);
   artMode=valid(saved.mode,6);artStart=valid(saved.shot,shots.length);
   artMix=valid(saved.mix,4);artDim=valid(saved.dim,3)
  }catch(ignore){}
  function ambience(on){
   root.classList.toggle('art-evening',on&&artDim===1);
   root.classList.toggle('art-night',on&&artDim===2);
-  if(typeof SCORE==='object'&&SCORE&&SCORE.set)SCORE.set({ambientMix:on?artMix:0})
+  if(typeof SCORE==='object'&&SCORE&&SCORE.set)SCORE.set({ambientMix:on?artMix:0,presenter:on&&!!presenter})
  }
  function showArt(){
   var p=artDraft;
-  var items=[['Programme',presets[p.mode]],['Opening shot',live?shots[p.shot]:'Illustration'],['Sound',mixes[p.mix]],['Brightness',['Normal','Dim','Low'][p.dim]],['Clock',['Local time','Dusk','Night'][p.time]],['Weather',['Town','Clear','Cloudy','Overcast','Mist','Drizzle','Rain','Storm','Snow','Live'][p.sky]],['Season',['Calendar','Spring','Summer','Autumn','Winter'][p.season]],['Start','OK']];
-  artPanel.innerHTML='<h2>Pell Lake <small>CHANNEL 06</small></h2>'+items.map(function(a,i){
-   return '<button data-row="'+i+'" class="'+(artRow===i?'here':'')+'">'+a[0]+'<b>'+(i===7?'': '‹  ')+a[1]+(i===7?'':'  ›')+'</b></button>'
-  }).join('')+'<p>◀ ▶ Change　 OK Save and start　 BACK Cancel</p>'
+  var items=[['Programme',presets[p.mode]],['Opening shot',live?shots[p.shot]:'Illustration'],['Sound',mixes[p.mix]],['Brightness',['Normal','Dim','Low'][p.dim]],['Clock',['Local time','Dusk','Night'][p.time]],['Weather',['Town','Clear','Cloudy','Overcast','Mist','Drizzle','Rain','Storm','Snow','Live'][p.sky]],['Season',['Calendar','Spring','Summer','Autumn','Winter'][p.season]],['KPLK host',p.presenter?'On':'Off'],['Memory',['A','B','C'][p.bank]+(memories[p.bank]?'  •':'  +')],['Start','OK']];
+  artPanel.innerHTML='<h2>Long Winter <small>PELL LAKE  /  06</small></h2>'+items.map(function(a,i){
+   return '<button data-row="'+i+'" class="'+(artRow===i?'here':'')+'">'+a[0]+'<b>'+(i===9?'': '‹  ')+a[1]+(i===9?'':'  ›')+'</b></button>'
+  }).join('')+'<p>◀ ▶ Change　 OK Save &amp; play　 BACK Cancel</p>'
  }
  var clocks=['clock','dusk','night'],skies=['town','clear','cloudy','overcast','fog','drizzle','rain','storm','snow','live'],seasons=['calendar','spring','summer','autumn','winter'];
  function artKey(k){
@@ -174,12 +176,12 @@ function roomView(root,scene,place,spots,start,choose,back,tick,opts){
    if(scene||k!==38||root.classList.contains('lr-rest'))return false;
    clearTimeout(timer);artOpen=true;artRow=0;
    var prefs={};try{prefs=JSON.parse(localStorage.getItem('fnv-prefs')||'{}')||{}}catch(ignore){}
-   artDraft={mode:artMode,shot:artStart,mix:artMix,dim:artDim,time:Math.max(0,clocks.indexOf(prefs.time)),sky:Math.max(0,skies.indexOf(prefs.sky)),season:Math.max(0,seasons.indexOf(prefs.season))};
+   artDraft={bank:artBank,presenter:presenter,mode:artMode,shot:artStart,mix:artMix,dim:artDim,time:Math.max(0,clocks.indexOf(prefs.time)),sky:Math.max(0,skies.indexOf(prefs.sky)),season:Math.max(0,seasons.indexOf(prefs.season))};
    if(!artPanel){
     artPanel=document.createElement('section');artPanel.className='art-panel';root.appendChild(artPanel);
     artPanel.onclick=function(e){
      var el=e.target.closest('button');if(!el)return;
-     e.stopPropagation();artRow=+el.getAttribute('data-row');artKey(artRow===7?13:39)
+     e.stopPropagation();artRow=+el.getAttribute('data-row');artKey(artRow===9?13:39)
     }
    }
    artPanel.hidden=false;root.classList.add('art-select');showArt();return true
@@ -188,6 +190,7 @@ function roomView(root,scene,place,spots,start,choose,back,tick,opts){
   if(k===13||k===10009||k===27||k===8){
    artPanel.hidden=true;artOpen=false;root.classList.remove('art-select');
    if(k!==13){wake();return true}
+   artBank=p.bank;presenter=p.presenter;memories[artBank]=p;
    artMode=p.mode;artStart=p.shot;artMix=p.mix;artDim=p.dim;
    var rebuild=false;
    try{
@@ -195,16 +198,23 @@ function roomView(root,scene,place,spots,start,choose,back,tick,opts){
     rebuild=(store.season||'calendar')!==seasons[p.season]||(store.sky||'town')!==skies[p.sky];
     store.time=clocks[p.time];store.sky=skies[p.sky];store.season=seasons[p.season];
     localStorage.setItem('fnv-prefs',JSON.stringify(store));
-    localStorage.setItem('pell-art',JSON.stringify({mode:artMode,shot:artStart,mix:artMix,dim:artDim}))
+    localStorage.setItem('pell-art',JSON.stringify({mode:artMode,shot:artStart,mix:artMix,dim:artDim,bank:artBank,presenter:presenter,memories:memories}))
    }catch(e){}
    if(rebuild)rebuildStreet();
    if(opts.updated)opts.updated();
    readWorld();time();rest();return true
   }
-  if(k===38||k===40)artRow=(artRow+(k===38?7:1))%8;
-  if((k===37||k===39)&&artRow<7){
-   var field=['mode','shot','mix','dim','time','sky','season'][artRow],count=[6,shots.length,4,3,3,skies.length,5][artRow];
+  if(k===38||k===40)artRow=(artRow+(k===38?9:1))%10;
+  if((k===37||k===39)&&artRow<9){
+   var field=['mode','shot','mix','dim','time','sky','season','presenter','bank'][artRow],count=[6,shots.length,4,3,3,skies.length,5,2,3][artRow];
    p[field]=(p[field]+count+(k===37?-1:1))%count;
+   if(artRow===8&&memories[p.bank]){
+    var stored=memories[p.bank];
+    ['mode','shot','mix','dim','time','sky','season','presenter'].forEach(function(field,i){
+     var n=stored[field],max=[6,shots.length,4,3,3,skies.length,5,2][i];
+     if(n===(n|0)&&n>=0&&n<max)p[field]=n
+    })
+   }
    if(!artRow){p.mix=[0,0,2,1,2,3][p.mode];p.dim=p.mode===2?2:0}
   }
   showArt();return true
@@ -493,10 +503,10 @@ function roomView(root,scene,place,spots,start,choose,back,tick,opts){
    }
    if(calm){calmAgain();return}
   }
-  if(!scene&&view!==5){
+  if(!scene&&view!==5&&view!==16){
    var period=mode==='night'?42:24,q=((t+15)%period+period)%period,passIdx=Math.floor((t+15)/period),carDir=((passIdx%3)+3)%3===2?-1:1;
    var busOn=!!(live&&live.busActive&&live.busActive());
-   if(q<5&&!busOn){if(!pass&&opts.car&&view!==6&&view!==2&&view<9)opts.car(carDir);pass=true;if(!live)car(carDir===-1?1010-q*240:-190+q*240)}else pass=false;
+   if(q<5&&!busOn){if(!pass&&opts.car&&view!==6&&view!==2&&(view<9||view===12))opts.car(carDir);pass=true;if(!live)car(carDir===-1?1010-q*240:-190+q*240)}else pass=false;
    if(!live){var pulse=Math.sin(t*4)*.018+(t%11.3<.14?.11:0);
     light(585,189,104,45,'255,62,29',.095+pulse);light(743,43,45,34,'255,185,84',.14+.024*Math.sin(t*6));
     if(current===2)light(748,240,44,58,'95,196,184',.18);
@@ -508,7 +518,7 @@ function roomView(root,scene,place,spots,start,choose,back,tick,opts){
      if(typeof SCORE==='object'&&SCORE&&SCORE.cue)SCORE.cue('foghorn');
     }
    }else nextFoghorn=0;
-   if(view!==4&&view!==8)weather(t);
+   if(view!==4&&view!==8&&view<12)weather(t);
   }else if(scene===1){
    if(!live)light(601,95,83,63,'60,100,255',.17+Math.sin(t*7)*.045+Math.sin(t*13)*.03);
   }else if(!live){

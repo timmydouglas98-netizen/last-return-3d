@@ -1,4 +1,4 @@
-  var APP_VERSION = "0.15.0", APP_DATE = "18 Dec 2026";
+  var APP_VERSION = "0.16.0", APP_DATE = "18 Dec 2026";
   // Optional unlisted YouTube click-track video ID (clicks every 0.8s from 2.000s) for YouTube Sound Check
   var CHECK_YT_ID = "";
   function $(id) { return document.getElementById(id); }

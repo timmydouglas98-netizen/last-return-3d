@@ -21,6 +21,7 @@ Optional flags to bump individual venue release refs independently:
   python3 src/build.py --ref-all v2
 """
 import argparse
+from pack_models import pack as pack_models
 import hashlib
 import json
 import pathlib
@@ -253,6 +254,9 @@ def main():
     ambience = [base64.b64encode((HERE / "street/audio" / (name + ".mp3")).read_bytes()).decode()
                 for name in ("Howling_wind", "Swale")]
     street_src = replace_once(street_src, "/* FIELD_AUDIO */", "var FIELD_AUDIO=" + json.dumps(ambience) + ";", "street")
+    station = {p.stem: base64.b64encode(p.read_bytes()).decode()
+               for p in sorted((HERE / "street/audio/kplk").glob("*.mp3"))}
+    street_src = replace_once(street_src, "/* KPLK */", "var KPLK=" + json.dumps(station) + ";", "street")
     street_ver = extract_version(street_src, "street/street.html")
     street = replace_once(street_src, "/* @@SHARED_FONTS@@ */", fonts_css, "street/street.html")
     street = replace_once(street, "/* @@SHARED_VENUE_BRIDGE@@ */", venue_bridge_js, "street/street.html")
@@ -327,6 +331,7 @@ def main():
                 mime = "jpeg" if data.startswith(b"\xff\xd8") else "webp"
                 art.append("data:image/" + mime + ";base64," + base64.b64encode(data).decode())
         engine = read("scenes/town.js").replace("__ART__", json.dumps(art))
+        engine = engine.replace("__MODELS__", pack_models() if index == 0 else "{}")
         html = replace_once(html, "/* ROOM_ENGINE */", engine + "\n" + read("scenes/room.js") + "\n" + read("scenes/score.js"), selector)
         return html
     street = room(street, 0, "#strip")

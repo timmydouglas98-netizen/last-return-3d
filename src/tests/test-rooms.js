@@ -170,8 +170,8 @@ console.log('All three rooms cycle in both directions, wake safely from rest, cl
  vm.runInNewContext(fs.readFileSync(__dirname+'/../scenes/room.js','utf8'),sceneEnv)
  const v=sceneEnv.roomView(root,0,'Lake',[{at:[1,1],flat:[1,1],title:'A'}],0,()=>chosen++,()=>{},()=>{},{fitted:true})
  v.key(40);draw(now)
- for(let i=1;i<=12;i++){v.key(39);draw(now+=110);assert.equal(views.pop(),i%12)}
- v.key(37);draw(now+=600000);assert.equal(views.pop(),11)
+ for(let i=1;i<=17;i++){v.key(39);draw(now+=110);assert.equal(views.pop(),i%17)}
+ v.key(37);draw(now+=600000);assert.equal(views.pop(),16)
  assert(!root.classList.contains('lr-dissolve'))
  v.key(40);draw(now+=240000);assert(root.classList.contains('lr-dissolve'))
  timers.filter(t=>t.ms===800).pop().fn()
@@ -181,8 +181,8 @@ console.log('All three rooms cycle in both directions, wake safely from rest, cl
  sceneEnv.localStorage={getItem:k=>prefs[k],setItem(k,x){prefs[k]=x}}
  v.key(38);assert(root.classList.contains('art-select'))
  v.key(39);v.key(40);v.key(37);v.key(13)
- assert.equal(JSON.parse(prefs['pell-art']).shot,11)
- draw(now+=800000);assert.equal(views.pop(),11)
+ assert.equal(JSON.parse(prefs['pell-art']).shot,16)
+ draw(now+=800000);assert.equal(views.pop(),16)
  assert(!root.classList.contains('lr-dissolve'))
  v.key(27);v.key(38);v.key(39);v.key(27)
  assert(!root.classList.contains('art-select'))

@@ -6,16 +6,22 @@ Pell Lake keeps the real time of day but its own sun, so it gets dark around hal
 
 Each 3D scene is drawn at 640 × 360 in 15-bit colour with ordered dithering and nearest-neighbour textures, then scaled up, with a full-resolution interface over it. The renderer uses WebGL 1 with one static batch and one moving batch. If WebGL is unavailable, the illustrated rooms remain playable.
 
-## Pell Lake 0.10.0
+## The Long Winter · 0.11.0
 
 Press **Up** on the street with the controls visible to open **Ambience**. Use Up and Down to choose a row, Left and Right to change it, OK to save and start, or Back to cancel. Clock, weather and season also apply inside the venues. Automatic seasons use a northern hemisphere calendar. The real local clock still runs the bus and shop schedules.
 
-- **Living Town** rotates through twelve fixed viewpoints every two to four minutes.
+- **Living Town** rotates through seventeen fixed viewpoints every two to four minutes.
 - **Still Life** holds the opening shot. The town stays active.
 - **Late Night** dims the picture and keeps quiet environmental sounds.
 - **Radio**, **Quiet** and **Silent** select KPLK, the surrounding sounds alone, or silence. The main sound switch always wins.
 
 Press **Down** or wait 20 seconds for the saved programme. **Left** and **Right** select and hold a view, **Down** resumes rotation, and **OK** or **Back** wakes the controls. Calm and reduced motion suppress automatic cuts. The TV's sleep settings still apply.
+
+Choose **Last Bus** as your opening shot to see Mara catch Route 6. Switch to another shot and back to replay the 46-second sequence. On the wider street the bus follows the local timetable. The five new views are Passenger Seat, Upstairs, Break Room, Christmas Tree and Empty Booth.
+
+In **Memory**, move left or right to recall A, B or C. An empty slot (+) keeps the current settings. OK saves the whole programme to the selected slot and starts it. To hear the optional KPLK host, select Radio under Sound and turn KPLK host on. The 15 local clips use original scripts voiced by eSpeak NG and processed with FFmpeg. The host defaults to off.
+
+The editable Y-up models in `src/scenes/models` use metres and named OBJ objects for rigid moving parts. Keep the object names, use convex faces with positive indices and limit each part to 100 vertices and 300 triangles. The build packs them into indexed millimetre coordinates. The TV needs no model loader.
 
 Try Room Six at night in the snow, or Laundry Night during rain. The motor court owner makes rounds along the gallery. Jo brings back a tape after school. The last taxi waits longer at weekends. The calendar determines earlier rainfall, remaining snow, changing posters and the progress of repairs. The clerk can suggest a follow-up rental and the empty karaoke board remembers a recent performance. These use the existing local night log.
 

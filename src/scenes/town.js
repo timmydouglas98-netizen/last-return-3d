@@ -113,13 +113,39 @@ function shopGlass(){
   }
  })
 }
+function townSigns(){
+ // KPLK station card in the gap directly under the street portraits.
+ tile('ident',1984,384,64,64,()=>{
+  rect(0,0,64,64,'#1c273a')
+  ;['#ede2bd','#dfae45','#62b3b0','#638063','#b66172','#ae4b39','#425a91'].forEach((c,i)=>rect(4+8*i,5,8,12,c))
+  let k=[17,18,20,24,20,18,17]
+  ;[k,[30,17,17,30,16,16,16],[16,16,16,16,16,16,31],k].forEach((rows,i)=>
+   rows.forEach((bits,y)=>{for(let x=0;x<5;x++)if(bits&(16>>x))rect(6+i*14+x*2,22+y*3,2,3,'#ffdfa0')}))
+  rect(5,47,53,1,'#e49671')
+  C.fillStyle='#eee3bb';C.font='10px monospace';C.textAlign='center';C.fillText('PELL LAKE',32,58,54)
+ })
+ // Free strip below print0..print5 (y=452) and above s0..s3 (y=512); leaves the tree slot (1792,0,256,256) intact.
+ ;['P E L L   R X','LAUNDRY','LAKE  RD','BUS  06','VACANCY','ICE','LATE FEES','24  HRS'].forEach((word,i)=>{
+  tile('town'+i,1024+i*128,454,128,56,()=>{
+   C.scale(128/244,56/37)
+   rect(0,0,244,37,['#684932','#3a777a','#235047','#d8b267','#511932','#a6c4cf','#754039','#253546'][i])
+   for(let y of [2,34])rect(3,y,238,1,'#ffe5ae88')
+   C.textAlign='center';C.fillStyle=i===3||i===5?'#23232f':'#ffe3aa'
+   C.font='bold 27px "LR Dot", monospace';C.fillText(word,122,28,216)
+   for(let j=1;j<90;j++)rect(j*59%243,j*41%36,j%15,1,'#40223455')
+  })
+ })
+}
 function materials(){
  ['white','brick','road','roof','wood','carpet','ceiling','tree','sky','concrete'].forEach((m,i)=>material(m,i,['#fff','#392628','#545461','#348685','#714432','#645067','#ccc6b6','#222','#111','#a29989'][i]));
  if(!scene)shopGlass()
  signs()
- // Four painted face maps and local print. The unused second row of the atlas
- // shares the same sampler as shelf sleeves and architecture.
- for(let i=0;i<5;i++)tile('face'+i,512+i*96,256,96,96,()=>{
+ // Painted face maps. Indoors they sit in row 1 (512..992,256..352); on the street
+ // grove0/grove1 occupy that band, so the two shop clerks (face0/face1) sit in the free
+ // 64px column to the right of print0..print5 (1984..2048,256..384).
+ function paintFace(i,x,y,size){
+  tile('face'+i,x,y,size,size,()=>{
+   if(size!==96)C.scale(size/96,size/96)
    // Painted lighting and planes, at the same 96px budget as the old faces.
    let skin=['#d19770','#bc8059','#e5aa83','#996449','#e1aa80'][i]
    let hair=['#736158','#312320','#502f26','#302320','#704934'][i]
@@ -148,19 +174,12 @@ function materials(){
    shape(hair,[0,0,96,0,96,42,86,29,76,12,66,16,49,12,25,11,10,31,0,45])
    if(i===1||i===4)shape(hair,[12,2,89,1,63,16,22,29,32,18,5,33])
    if(i===2)shape(hair,[0,0,55,0,21,20,10,65,0,81])
- })
- if(!scene){
-  // The spare corner beside the trees is unused by the video wall.
-  ;['P E L L   R X','LAUNDRY','LAKE  RD','BUS  06','VACANCY','ICE','LATE FEES','24  HRS'].forEach((word,i)=>{
-   tile('town'+i,1792+i%2*128,Math.floor(i/2)*64,128,64,()=>{
-    C.scale(128/244,64/37)
-    rect(0,0,244,37,['#684932','#3a777a','#235047','#d8b267','#511932','#a6c4cf','#754039','#253546'][i])
-    for(let y of [2,34])rect(3,y,238,1,'#ffe5ae88')
-    C.textAlign='center';C.fillStyle=i===3||i===5?'#23232f':'#ffe3aa'
-    C.font='bold 27px "LR Dot", monospace';C.fillText(word,122,28,216)
-    for(let j=1;j<90;j++)rect(j*59%243,j*41%36,j%15,1,'#40223455')
-   })
   })
+ }
+ if(scene)for(let i=0;i<5;i++)paintFace(i,512+i*96,256,96)
+ else{
+  for(let i=0;i<2;i++)paintFace(i,1984,256+i*64,64)
+  townSigns()
  }
  ;['LAKEVIEW','KPLK 1340','COURIER','MOTEL','PIE  $2','VIDEO  CLUB'].forEach((name,i)=>tile('print'+i,1024+i%3*320,256+Math.floor(i/3)*100,320,96,()=>{
   rect(0,0,320,96,i===2?'#d4c6a9':'#3f3030')
@@ -617,11 +636,156 @@ function waterLight(t,low){
  for(let j=0;j<8;j++)floor(-.69+j*.047,.026,-3.45+j*.46,.19+.13*Math.cos(t*2+j*4),.06,'white',E(amber))
 }
 // Street events use wall time. Opening a shop never restarts a performance.
+// Authored OBJ components. Convert the indexed mesh once, use the same
+// scratch space and the existing triangle stream for every pose.
+const parts=__MODELS__,projected=new Float32Array(300)
+for(let name in parts){
+ let [v,ix]=parts[name],l=[]
+ for(let i=0;i<v.length;i++)v[i]/=1000
+ for(let j=0;j<ix.length;j+=3){
+  let a=ix[j]*3,b=ix[j+1]*3,c=ix[j+2]*3
+  let x=v[b]-v[a],y=v[b+1]-v[a+1],z=v[b+2]-v[a+2]
+  let u=v[c]-v[a],h=v[c+1]-v[a+1],w=v[c+2]-v[a+2]
+  let X=y*w-z*h,Y=z*u-x*w,Z=x*h-y*u
+  l.push(.78+(.29*Y-.19*X+.15*Z)/(Math.hypot(X,Y,Z)||1))
+ }
+ parts[name].push(l)
+}
+function part(name,x,y,z,c,yaw=0,pitch=0){
+ let [v,ix,l]=parts[name],p=projected,C=Math.cos(yaw),S=Math.sin(yaw),a=Math.cos(pitch),b=Math.sin(pitch),tile=textures.white
+ for(let i=0;i<v.length;i+=3){
+  let depth=v[i+2]*a+v[i+1]*b
+  p[i]=x+C*v[i]+S*depth;p[i+1]=y+a*v[i+1]-v[i+2]*b;p[i+2]=z-S*v[i]+C*depth
+ }
+ for(let j=0;j<ix.length;j++){
+  let i=ix[j]*3,f=l[(j/3)|0]
+  putV(p[i],p[i+1],p[i+2],c[0]*f,c[1]*f,c[2]*f,0,0,0,0,0,tile[0],tile[1],tile[2],tile[3])
+ }
+}
+function ramp(a,b,n){let f=Math.max(0,Math.min(1,(n-a)/(b-a)));return f*f*(3-2*f)}
+// Mara, in a plum parka and mustard scarf. Hip and knee joints share
+// endpoints so the soles stay planted as she lowers herself onto the seat.
+function mara(x,y,z,yaw,t,walk,sit,look,litByDoor){
+ let C=Math.cos(yaw),S=Math.sin(yaw),stride=walk*Math.sin(t*5.45)
+ let hip=y+.85-.282*sit+.024*Math.abs(stride),lum=.47+.47*litByDoor
+ let wool=E(mul([.68,.21,.241],lum)),gold=E(mul([1,.68,.24],lum)),jeans=E(mul([.23,.31,.41],lum)),shoe=E([.095,.079,.092])
+ let bend=.047+.103*sit+.125*look
+ part('parka',x,hip,z,wool,yaw,bend)
+ part('hood',x,hip,z,wool,yaw,bend)
+ part('scarf',x,hip,z,gold,yaw,bend)
+ let hx=x+S*bend*.69,hz=z+C*bend*.69,hy=hip+.717-.041*look,turn=yaw+look*.68
+ part('head',hx,hy,hz,E(mul([1,.69,.49],lum)),turn)
+ part('toque',hx,hy,hz,gold,turn)
+ let cs=Math.cos(turn),sn=Math.sin(turn)
+ quad([hx-.09*cs+.131*sn,hy+.06,hz+.09*sn+.131*cs],[.18*cs,0,-.18*sn],[0,-.163,0],'face1',E([lum,lum,lum]))
+ for(let s of [-1,1]){
+  let a=-sit*1.48+s*stride*.38,b=a+sit*1.44+walk*.42*Math.max(0,-s*Math.cos(t*5.45))
+  let X=x+s*.103*C,Z=z-s*.103*S
+  part('denim',X,hip,Z,jeans,yaw,a)
+  let d=-.387*Math.sin(a),k=hip-.387*Math.cos(a)
+  part('shin',X+d*S,k,Z+d*C,jeans,yaw,b)
+  d-=.354*Math.sin(b)
+  part('boot',X+d*S,k-.354*Math.cos(b),Z+d*C,shoe,yaw)
+  a=-s*stride*.45-.39*sit-.27*look;b=a-.29-1.05*sit-.98*look
+  X=x+s*.244*C;Z=z-s*.244*S
+  let shoulder=hip+.48
+  part('sleeve',X,shoulder,Z,wool,yaw,a)
+  d=-.29*Math.sin(a);k=shoulder-.29*Math.cos(a)
+  part('cuff',X+d*S,k,Z+d*C,wool,yaw,b)
+  d-=.249*Math.sin(b)
+  part('mitt',X+d*S,k-.249*Math.cos(b),Z+d*C,gold,yaw,b)
+ }
+ if(winter&&t%3.2<1.37){
+  let f=t%3.2/1.37
+  dynHalos.push([hx+sn*(.21+f*.32),hy-.045+f*.18,hz+cs*(.21+f*.32),.072+f*.115,'220,222,242',.37*(1-f)])
+ }
+}
+function routeSix(x,z,door,t,low){
+ const cream=E([.81,.684,.463]),trim=E([.105,.31,.303]),black=E([.047,.056,.084])
+ part('coach',x,0,z,trim);part('glass',x,0,z,black);part('canopy',x,0,z,cream);part('bumper',x,0,z,black)
+ let front=z+1.14
+ floor(x,-.064,z,7.67,2.61,'white',iron)
+ for(let s of [-1,1]){
+  let a=x+s*2.04
+  ball(a,.34,front,.446,.44,.093,black,8)
+  ball(a,.34,front+.072,.239,.239,.046,tin,6)
+  for(let i=0;i<5;i++){
+   let r=x*2.3+i*1.257
+   face(a+.137*Math.cos(r),.34+.137*Math.sin(r),front+.124,.048,.048,'white',iron)
+  }
+  face(x+s*3.43,.78,front,.178,.106,'white',E(s<0?red:warm))
+  side(x+3.819,.71,z+s*.77,.421,.214,'white',E(warm))
+ }
+ face(x-.89,1.11,front,5.34,.18,'white',cream)
+ face(x-.89,.91,front,5.34,.053,'white',E(peach))
+ for(let i=0;i<6;i++){
+  let u=x-3.103+i*.879
+  face(u,1.88,front,.795,.972,'flat',E(i===1||i===4?[.54,.44,.32]:[1,.81,.56]))
+  face(u,1.28,front,.841,.034,'white',cream)
+  if(i===1||i===4){
+   ball(u,1.78,front+.045,.125,.16,.046,iron,5)
+   face(u,1.508,front+.095,.365,.254,'white',navy)
+  }
+ }
+ face(x-1.92,.75,front,.96,.219,'town3',E(warm))
+ face(x+2.676,1.389,front,1.62,2.276,'white',black)
+ face(x+2.63,2.351,front+.03,1.43,.279,'town2',E(warm))
+ if(door>.01){
+  face(x+2.65,1.21,front+.014,door*1.32,1.96,'white',E([.93,.577,.227]))
+  for(let j=0;j<3;j++)face(x+2.65,.33+.18*j,front+.021,door*1.32,.086,'white',wood)
+  for(let j=0;j<8;j++)floor(x+2.65,-.052,front+.19+j*.24,door*(1.24+j*.111),.23,'white',E(mul(honey,.73-j*.078)))
+  dynHalos.push([x+2.65,1.4,front+.18,1.86,'255,181,83',door*.49])
+ }
+ for(let s of [-1,1]){
+  let w=.728-.656*door,u=x+2.65+s*(.76-w*.5)
+  face(u,1.225,front+.04,w,1.945,'white',trim)
+  face(u,1.49,front+.044,w*.79,1.05,'white',black)
+  face(u,1.56,front+.048,w*.61,.86,'white',E([.273,.37,.37]))
+ }
+ box(x+3.646,2.1,front+.135,.128,.344,.11,black)
+ face(x+.43,2.686,front,2.14,.233,'town2',E([1.3,1.22,.73]))
+ dynHalos.push([x+3.87,.73,z+.93,1.16,'255,230,154',.47],[x+5,.054,z+.63,2.74,'255,213,143',.31,1.74,.29])
+ if(!low)for(let j=0;j<4;j++){
+  let f=(t*.48+j*.25)%1
+  dynHalos.push([x-3.8-f*1.24,.32+f*.69,front,.26+f*.34,'200,201,216',.23*(1-f)])
+ }
+}
+let previousShot=-1,arrival=0,transit=false,lastBeat=-1
+function lastBus(t,view,sv,low){
+ // On arrival at the dedicated camera, play one vignette immediately.
+ // The other cameras always use local service time.
+ if(previousShot!==view){arrival=t;previousShot=view;lastBeat=-1}
+ let s=view===7&&t-arrival<52?t-arrival:sv.bus
+ transit=s>=12&&s<46
+ if(s<0||s>=46){lastBeat=-1;return}
+ if(s<lastBeat)lastBeat=-1
+ if(lastBeat>=0&&s-lastBeat<2&&typeof SCORE==='object'&&SCORE.cue){
+  for(let [at,sound] of [[.8,'boots'],[13,'arrival'],[22,'brake'],[24,'slide'],[31,'fare'],[34,'slide'],[36,'depart']])
+   if(lastBeat<at&&s>=at)SCORE.cue(sound)
+ }
+ lastBeat=s
+ let f=Math.floor(s*9)/9,open=ramp(24,25,s)-ramp(34,35,s)
+ if(transit){
+  let remain=1-Math.min(1,(s-12)/11)
+  let x=-4-22*remain*remain+.295*Math.max(0,s-36)**2
+  routeSix(x,7.54,open,s,low)
+ }
+ if(s<32){
+  let walkIn=Math.max(0,1-f/7),stand=ramp(19,20,f),sit=ramp(7,8,f)-stand
+  let approach=ramp(25,29.4,f),board=ramp(29.4,32,f)
+  let x=-4.63-6.24*walkIn+3.28*approach,z=10.02+.45*sit-.54*approach-1.23*board
+  let look=ramp(9,10,f)-ramp(11,12,f)+ramp(16,17,f)-ramp(18,19,f)
+  let yaw=1.57+1.57*(ramp(6,7,f)-ramp(23,25,f)+ramp(28,29.4,f))
+  floor(x,-.046,z,.59,.41,'white',iron)
+  mara(x,-.033+.56*board,z,yaw,f,(walkIn>0||f>25)?1:0,sit,look,open*approach)
+ }
+}
+
 function nightAir(d){return winter&&d.getMinutes()%15<3}
 function shift(d){
  let h=d.getHours(),minute=h*60+d.getMinutes(),s=minute*60+d.getSeconds()+d.getMilliseconds()/1000
  let weekend=d.getDay()===5||d.getDay()===6
- let bus=weekend&&h>=18?s%900:s%1800-900,van=s-16200,taxi=s-85500
+ let bus=h<7||h>=23?-1:weekend&&h>=18?s%900:s%1800-900,van=s-16200,taxi=s-85500
  let customer=(s-600+86400)%(weekend?900:1800)
  return {h,minute,bus,van,taxi,customer,weekend}
 }
@@ -673,11 +837,10 @@ function neighbour(sec,start,end,z,coat,hat,job,base=0){
  if(!moving&&job===2)box(x+.22*dir,y+1.23,z+.21,.09,.21,.09,E(peach))
 }
 
-function localLife(t,now,low){
+function localLife(t,now,low,view){
  let q=shift(now),night=curMode==='night'
  // Weekend late shows get a second bus and a longer taxi stop.
- let bus=q.bus
- if(bus>=0&&bus<18&&q.h>=7&&q.h<23)serviceCar(bus*2.2-19,6.8,true,false)
+ lastBus(t,view,q,low)
  if(q.van>=0&&q.van<165)serviceCar(4.2-Math.max(0,12-q.van)*2+Math.max(0,q.van-153)*1.5,4.18,false,false)
  let stay=q.weekend?390:150
  if(q.taxi>=0&&q.taxi<stay)serviceCar(6.78-Math.max(0,11-q.taxi)*2+Math.max(0,q.taxi-stay+11)*1.6,4.87,false,true)
@@ -695,7 +858,7 @@ function localLife(t,now,low){
   box(7.55,1.517,5.682,.32,.085,.17,navy)
  }
  if(!low&&q.h>=9&&q.h<23&&!(world&&world.odd&&world.odd('away',now))){
-  let run=seconds%106,px=-6.94+Math.max(0,Math.min(1,(run-34)/6,(91-run)/6))*3.3
+  let run=(seconds+13*now.getDay())%177,px=-6.94+3.3*(ramp(32,39,run)-ramp(80,87,run))
   person(px,0,-2.07,Math.floor(t*7)/7,mint,wood,q.h<17?1:0)
  }
  let a=q.customer
@@ -721,7 +884,87 @@ function localLife(t,now,low){
   for(let i=0;i<15;i++)dynHalos.push([Math.sin(i*36)*11+Math.sin(i+t*.76),1.2+.71*Math.cos(t+i),3,.12,'241,229,117',.5+.46*Math.sin(i+t)])
  }
 }
+// A seam of light on the mountains, broken by the nearer dark tree line.
+function highCountry(){
+ for(let i=0;i<91;i++){
+  let x=i-45
+  let peak=u=>11.3+10*Math.exp(-((u+14)**2)/66)+6.7*Math.exp(-((u-3)**2)/58)+9*Math.exp(-((u-28)**2)/76)+1.42*Math.sin(u*.44)+.57*Math.sin(u*1.23)
+  let a=peak(x),b=peak(x+1)
+  quad([x,a,-41],[1.015,b-a,0],[0,-a,0],'white',E([.138,.174,.266]))
+  if(winter&&a>14)quad([x,a,-40.91],[1.01,b-a,0],[.62,-.42-.52*Math.sin(x)**2,0],'white',[.66,.71,.81])
+ }
+ // The street rising behind the hall, with windows between pine tops.
+ for(let i=0;i<12;i++){
+  let x=-28+i*5.4,z=-22-i%3,y=7.24+1.67*Math.cos(i*1.27)+.17*i
+  face(x,y*.5,z,3.85,y,'wood',tin,0,2,4)
+  for(let s of [-1,1]){
+   quad([x,y+1.47,z+.1],[s*2.28,-1.58,0],[0,-1.49,0],'wood',tin)
+   quad([x,y+1.47,z+.12],[s*2.32,-1.58,0],[0,-.155,0],'white',winter?frost:iron)
+   face(x+s*.876,y-.76,z+.15,.61,.81,'flat',i%3===1&&s===1?iron:E(warm))
+  }
+  box(x+1.32,y+.88,z-.21,.37,1.4,.4,wood)
+ }
+ // The road climbs towards a break in the firs at the end of the row.
+ for(let i=0;i<10;i++){
+  let x=13+i*1.64,z=7.85-i*i*.085,y=-.111+i*.22
+  quad([x,y,z-2.55],[1.64,.22,-.085*(2*i+1)],[0,0,5.1],'road',white)
+  for(let s of [-1,1])quad([x,y+.011,z+s*2.42],[1.64,.22,-.085*(2*i+1)],[0,0,.193],'white',winter?frost:tin)
+ }
+ for(let x of [-14.81,15.4]){
+  box(x,3.76,-1.32,4.4,7.55,6.2,white,'brick')
+  for(let j=0;j<3;j++)face(x-1.3+j*1.34,5.17,1.8,.97,1.63,'flat',j===0?iron:E([.78,.51,.32]))
+  box(x,3.48,1.96,4.82,.24,.77,navy)
+  face(x,2.87,1.84,4.12,.69,x<0?'print4':'town5',E(warm))
+  face(x,1.26,1.81,3.8,1.72,'saloon',E([.58,.51,.48]))
+ }
+ // A bicycle at the news box, including the narrow rims and front fork.
+ for(let x of [-8.01,-6.95]){
+  for(let i=0;i<14;i++){
+   let a=i*Math.PI/7,b=a+Math.PI/7
+   quad([x+.335*Math.cos(a),.36+.335*Math.sin(a),1.327],[.335*(Math.cos(b)-Math.cos(a)),.335*(Math.sin(b)-Math.sin(a)),0],[-.046*Math.cos(a),-.046*Math.sin(a),.007],'white',iron)
+   if(i%2===0)quad([x,.36,1.325],[.308*Math.cos(a),.308*Math.sin(a),0],[.012,.008,.001],'white',tin)
+  }
+ }
+ for(let [x,y,u,v] of [[-8,.36,.52,0],[-8,.36,.41,.45],[-7.48,.36,-.14,.54],[-7.48,.36,.39,.47],[-7.6,.81,.51,.02],[-6.95,.36,-.23,.68],[-7.18,1.04,.23,.02]])
+  quad([x,y,1.349],[u,v,0],[.029,-.033,0],'white',honey)
+ box(-7.62,.92,1.35,.23,.059,.13,iron)
+ // Posters curl away from the pole.
+ for(let j=0;j<3;j++){
+  face(-12.85,1.94+j*.32,2.268,.226,.298,'m'+(j+4),warm)
+  face(-12.85,2.05+j*.32,2.274,.068,.016,'white',tin)
+ }
+}
+function snowLine(){
+ // Taper each segment to the ground. Leave an opening where the plough
+ // has pushed through to the two doors and the bus stop.
+ for(let [x,z,n,step] of [[-13,2.11,14,.48],[-3.63,2.1,19,.44],[8.3,2.14,11,.51],[-11,9.44,11,.54],[.32,9.62,21,.53]]){
+  let top=j=>Math.min(1,j*.57,(n-j)*.56)*(.32+.079*Math.sin(j*1.32+x)+.065*Math.cos(j*4))
+  for(let i=0;i<n;i++){
+   let h=top(i),d=top(i+1)-h
+   quad([x+i*step,h,z],[step,d,0],[0,-.47,.6],'concrete',frost,1,.64,.5)
+   quad([x+i*step,h,z],[step,d,0],[0,-.47,-.59],'white',frost,1,1,.52)
+   quad([x+i*step,h+.014,z-.012],[step,d,0],[0,-.036,.091],'white',[.93,.94,1])
+  }
+ }
+ for(let j=0;j<16;j++){
+  let u=j/16,x=-7.88+u*2.86+(j%2?.093:-.093),z=5.73-u*5.36
+  floor(x,z>1.78?-.042:.039,z,.108,.206,'white',[.215,.219,.253])
+ }
+ for(let j=0;j<4;j++){
+  let x=-9.84+(j%2)*1.68,z=j<2?2.95:5.45
+  floor(x,-.041,z,.94,1,'concrete',frost)
+ }
+ for(let x of [4,7,10])box(x,4.328,.17,1.83,.078,.47,frost)
+ for(let j=0;j<18;j++){
+  let x=-11.46+j*.74
+  box(x,2.938,.69,.747,.039+.081*Math.sin(j*.83)**2,.15,frost)
+  if(j%3===0)face(x,2.851,.74,.039,.216,'white',frost)
+ }
+}
+
 function mainStreet(){
+ highCountry()
+ if(winter)snowLine()
  // A boarded pharmacy transom, worn brass and the old enamel street blade.
  face(-5,4.87,-.12,2.65,.274,'town0',[.72,.64,.55])
  for(let s of [-1,1]){
@@ -780,7 +1023,19 @@ function mainStreet(){
   box(4.04+s*(.624+.05*i),4.17,18.36+.048*(i%2),.056,1.52,.062,i%2?wine:wood)
  for(let y of [3.77,4.68])box(4.04,y,18.38,1.93,.055,.149,wood)
  box(4.18,4.2,18.38,.033,1.3,.049,iron)
- // Bus shelter across the road, behind the main camera.
+ // View 7 uses the same roadside as the wide shot.
+ for(let j=0;j<4;j++){
+  box(-4.62,.411,10.317+j*.129,2.06,.075,.117,wood)
+  box(-4.62,.552+j*.135,10.81,.0+2.06,.112,.07,j===2?tin:wood)
+ }
+ for(let x of [-5.38,-3.86]){
+  box(x,.18,10.54,.072,.52,.48,iron);box(x,.584,10.78,.084,1.06,.086,iron)
+ }
+ box(-6.25,1.44,10.72,.084,3.11,.085,iron)
+ face(-6.25,2.68,10.79,1.41,.32,'town3',E(warm))
+ face(-6.25,1.58,10.79,.416,.61,'print2',warm)
+ if(winter)box(-4.62,1.001,10.8,2.104,.063,.146,frost)
+ // Opposite sidewalk.
  for(let x of [-6.6,-2.3])box(x,1.35,18.9,.11,2.88,.11,navy)
  box(-5.74,1.38,17.58,.074,2.86,.08,navy)
  box(-4.45,2.84,18.6,4.93,.14,2.21,navy)
@@ -808,7 +1063,7 @@ function dressStreet(){
   box(7,7.063,0,9.6,.114,.73,frost)
   box(-9,1.45,4.33,1.87,.073,2.24,frost)
   for(let s of [-1,1])quad([-5,6.96,.01],[s*5.57,-2.37,0],[0,-.116,0],'white',frost)
-  for(let i=0;i<18;i++)ball(-12+i*1.42,.013,1.78,.32+rand()*.59,.12+rand()*.14,.26,frost,5)
+  for(let i=0;i<18;i++)box(-12+i*1.42,.013,1.78,.32+rand()*.59,.12+rand()*.14,.26,frost)
  }
  if(festive){
   for(let i=0;i<48;i++){
@@ -885,7 +1140,10 @@ function street(){
  face(-5,2.69,0,1.8,.7,'roof');
  quad([-11.7,4.55,-.34],[13.4,0,0],[0,-1.67,1.04],'roof',white,.0+7,1,.45);
  box(-5,3.67,.55,10.3,1.03,.24,navy);face(-5,3.68,.68,10.22,.92,'s0',E([1.1,1.1,1.1]));
- for(let [x,k] of [[-10.45,traces.week%6],[-7.92,(traces.week+1)%6],[-2.66,6],[-.45,7]])face(x,1.37,.085,.83,1.18,'m'+k,E([.79,.76,.68]));
+ for(let [x,k] of [[-10.45,(traces.week+(new Date().getHours()>=5?1:0))%6],[-7.92,(traces.week+1)%6],[-2.66,6],[-.45,7]]){
+  face(x,1.37,.085,.83,1.18,'m'+k,E([.79,.76,.68]))
+  face(x,1.37,.069,-.83,1.18,'m'+k,E([.66,.61,.55]))
+ }
  face(7,3.28,0,9,6.56,'brick',white,.45,4,4);for(let x of [2.5,11.5])side(x,3.28,-5,10,6.56,'brick',white,1,5,4);
  for(let x of [4,7,10]){box(x,5.15,.06,1.45,1.77,.16,iron);box(x,5.15,.17,.07,1.55,.06,iron);box(x,5.15,.17,1.33,.069,.06,iron)}
  box(7,6.51,0,9.24,.24,.4,iron);face(7,3.76,.07,6,.82,'s1',E(white));face(7,3,.07,5.7,.68,'s2',E(white));
@@ -945,7 +1203,7 @@ function street(){
   let x=-12+i*.9,y=7.9-1.8*Math.sin(i*Math.PI/27)
   let next=7.9-1.8*Math.sin((i+1)*Math.PI/27)
   quad([x,y,2],[.9,next-y,0],[0,-.03,0],'white',iron)
-  ball(x,y-.09,2,.07,.12,.07,E(warm));glow(x,y-.09,2,.55)
+  face(x,y-.092,2,.116,.181,'white',E(warm));glow(x,y-.09,2,.55)
  }
  for(let x of [-7,-3,5,9])box(x,.04,1.55,.15,.1,.42,amber)
  // the payphone past the bar: a post, a hood, a handset, a little lit card that says PHONE
@@ -1216,26 +1474,101 @@ function hale(x,z,ph){
  for(let i of [-1,1])for(let j of [-.22,.22])quad([dx+j-.035,.32+db,dz+.07*i],[.07,0,0],[step*i*.09*(j>0?1:-1),-.32,0],'white',dog)
  quad([dx-.32,.5+db,dz],[.04,0,0],[-.16,.12+.06*Math.sin(ph*5),0],'white',dog)
 }
+// Foreground sets are submitted only for their shot. All are in world
+// space, so the windshield, cup and pine branches can occlude the street.
+function cutaway(v,t,low){
+ if(v===12){
+  let x=4,z=13.48
+  box(x,.87,z,2.61,.35,.64,iron)
+  box(x,1.054,z-.13,2.42,.052,.28,navy)
+  face(x,1.96,13.59,2.64,.21,'white',iron)
+  for(let s of [-1,1])quad([x+s*.86,1.94,13.54],[s*.34,-1.06,.06],[s*.139,0,0],'white',iron)
+  box(x+.19,1.816,13.68,.36,.105,.061,iron)
+  face(x+.19,1.815,13.712,.32,.083,'flat',E([.32,.39,.47]))
+  box(x+.19,1.94,13.68,.019,.197,.017,iron)
+  face(x+.42,1.032,13.808,.27,.047,'print1',E(honey))
+  for(let j=0;j<24;j++){
+   let a=j*Math.PI/12,b=a+Math.PI/12
+   quad([x-.418+.248*Math.cos(a),.921+.224*Math.sin(a),13.86],[.248*(Math.cos(b)-Math.cos(a)),.224*(Math.sin(b)-Math.sin(a)),0],[-.029*Math.cos(a),-.029*Math.sin(a),0],'white',iron)
+  }
+  let sweep=/rain|snow|drizzle|storm/.test(curWx)?1.22*Math.sin(Math.min(1,(t%8.5)/1.66)*Math.PI):0
+  for(let s of [-.25,.58]){
+   let a=sweep+.052
+   quad([x+s,1.088,13.32],[-.79*Math.cos(a),.79*Math.sin(a),0],[.009,.018,0],'white',iron)
+  }
+ }
+ if(v===13){
+  let x=-2,z=13.3
+  box(x,4.91,z,3,.18,.55,wood)
+  box(x+.54,5.5,z,.047,1.48,.08,wood)
+  for(let j=0;j<3;j++)box(x,6.03+j*.07,z,2.9,.049,.1,wood)
+  plant(x-.62,5,z,.84)
+  plant(x+.88,5,z,.59)
+  box(x+.29,5.1,z,.14,.2,.14,peach)
+  ball(x+.29,5.227,z,.022,.044+.009*Math.sin(t*7),.023,E(honey),5)
+  dynHalos.push([x+.29,5.22,z,.23,'255,173,78',.41])
+ }
+ if(v===14){
+  box(-5.39,.921,-.91,2.68,.096,.76,wood)
+  box(-5.98,1.344,-.81,.89,.735,.57,tin)
+  face(-5.98,1.384,-1.11,.757,.516,'white',iron)
+  let signal=Math.floor(t/18)%3
+  face(-5.98,1.382,-1.124,-.682,.44,signal===0?'ident':signal===1?'town2':'print0',E([.83,.94,1]))
+  for(let j=0;j<3;j++)face(-5.74+j*.056,1.04,-1.134,.04,.03,'white',j?navy:E(red))
+  dynHalos.push([-5.98,1.37,-1.13,.66,'129,187,243',.15+.04*Math.sin(8*t)])
+  box(-5.013,1.076,-.987,.18,.21,.18,warm)
+  floor(-5.013,1.184,-.987,.152,.156,'white',iron)
+  box(-4.914,1.064,-.987,.084,.089,.027,warm)
+  for(let j=0;j<3;j++)dynHalos.push([-5+.021*Math.sin(j+t),1.2+.26*((t*.39+j/3)%1),-.986,.034,'252,226,196',.13])
+  for(let j=0;j<3;j++)box(-5.412,1+j*.07,-.86,.34,.064,.22,j===1?wine:navy)
+ }
+ if(v===15){
+  let x=-8.65,z=-1.18
+  for(let j=0;j<8;j++){
+   let h=.524+j*.275,r=.684-j*.069
+   for(let s of [-1,1]){
+    quad([x,h+.51,z],[s*r,-.59,s*.124],[0,-.193,0],'white',j%2?pine:navy)
+    ball(x+s*r*.71,h-.036,z-.12,.068,.081,.069,j%2?E(peach):wine,5)
+    if(!low||j%2)dynHalos.push([x+s*r*.71,h-.03,z-.16,.19,j%2?'255,185,87':'181,232,190',.37])
+   }
+  }
+  box(x,1.38,z,.079,2.4,.08,wood)
+ }
+ if(v===16){
+  box(2,.735,-.81,2.65,.119,1.19,wood)
+  box(2,1.018,-.83,.184,.45,.18,tin)
+  box(2,1.045,-.834,.164,.34,.184,E(peach))
+  dynHalos.push([2,1.06,-.74,.55,'255,138,43',.42])
+  for(let i of [-1,1]){
+   box(2+i*1.24,.671,-.9,.22,1.6,1.74,wine)
+   bottle(2+i*.66,.8,-.78,i+1)
+   floor(2+i*.485,.813,-.581,.214,.289,'white',warm)
+   for(let j=0;j<5;j++)floor(2+i*.485,.817,-.68+j*.04,.145,.011,'white',wine)
+  }
+ }
+}
+
 function animate(t,view,low){
  dynHalos.length=0;
  let now=new Date();
  let isCalm=typeof document==='object'&&document.documentElement&&document.documentElement.classList&&document.documentElement.classList.contains('calm');
  if(!scene){
-  if(view>=9){wash(t,view,low);return}
+  if(view!==7){previousShot=view;transit=false}
+  if(view>=9&&view<=11){wash(t,view,low);return}
   if(view===6){waterLight(t,low);return}
   if(view===2){
    // The owner makes a round of the gallery every quarter hour.
    if(now.getHours()>=7&&now.getHours()<22)
     neighbour((now.getMinutes()%15)*60+now.getSeconds()+now.getMilliseconds()/1000,-12.32,-4.4,-2.68,mint,wood,0,.52)
    // Distant approaching lights follow the curve of Lake Road.
-   let phase=t%69
+   let phase=(now.getTime()/1000)%113
    if(phase<16){
     let i=21-phase*1.35,z=8-i*1.74
     for(let k of [-1,1])dynHalos.push([1.94*Math.sin(i*.25)+1.19+k*.76,.78+i*.087,z,.98,'255,215,153',.63])
    }
    return
   }
-  if(view===5){
+  if(view===5||view===16){
    for(let j=0;j<(low?8:29);j++){
     let a=t*.22+j*5.8
     floor(2+Math.sin(a)*2.8,.376,-6+1.34*Math.cos(a*1.75),.089,.075,'white',E(j%2?peach:mint))
@@ -1247,7 +1580,7 @@ function animate(t,view,low){
    }
    return
   }
-  localLife(t,now,low)
+  localLife(t,now,low,view)
   let flicker=isCalm?.61:.59+.065*Math.sin(Math.floor(t*3)*.91)+.033*Math.cos(t*11)
   face(-3.68,1.43,-.836,.556,.433,'white',E([.32,flicker,.76]))
   if(!low){
@@ -1257,6 +1590,12 @@ function animate(t,view,low){
   if(now.getHours()>=16||now.getHours()<1){
    face(7,5.15,.157,1.25,1.54,'flat',E([.37,flicker,.94]))
    dynHalos.push([7,5.15,.24,1.66,'134,161,244',.34*flicker])
+  }
+  if(!low&&season==='spring'){
+   for(let j=0;j<5;j++){
+    let a=(t*.77+j*.38)%1
+    face(-8.2+j*.689,2.8-2.69*a*a,.82,.027,.103,'white',E([.52,.65,.75]))
+   }
   }
   if(!low&&nightAir(now))for(let i=0;i<5;i++){
    let a=(i/5+t*.39)%1
@@ -1284,7 +1623,7 @@ function animate(t,view,low){
   face(-15,19.1,-37.7,.38,.38,'white',E([beacon,.09*beacon,.07*beacon]));
   dynHalos.push([-15,19.1,-37.7,.65,'255,48,38',.16*beacon*M.glow]);
   // Video Store OPEN sign: occasional subtle 0.12s brightness dip every ~17s (skip in calm)
-  let openBri=!isCalm&&t>1&&(t%17)<.12?.74:1;
+  let openBri=!isCalm&&Math.sin(t*.736)+Math.sin(t*.169)>1.993?.78:1;
   face(-5,2.55,.13,1.49,.39,'s7',E([openBri,openBri,openBri]));
   // Upstairs bar apartment window (x = 10): off during small hours (1am-5am), warmly lit otherwise
   let hr=now.getHours(),smallHours=hr>=1&&hr<5;
@@ -1302,11 +1641,22 @@ function animate(t,view,low){
     dynHalos.push([12.95,2.12,1.2,1.15,'95,196,184',.38*rg*M.glow]);
    }
   }
+  // At closing, the hall empties. A porch lamp is left on for the cab.
+  let clock=hr*60+now.getMinutes()
+  if(clock>=1425||clock<330){
+   for(let x of [4.45,9.55]){
+    face(x,1.41,.219,1.94,1.35,'saloon',E([.35,.29,.27]))
+    for(let i=0;i<4;i++)face(x-.74+i*.48,1.19,.233,.074,.72,'white',iron)
+   }
+   if(clock>1431||clock<330)face(7,3.76,.09,6,.82,'s1',E([.37,.32,.36]))
+  }
+  if(hr>=5&&hr<10){
+   for(let j=0;j<3;j++)box(1.92,.17+j*.34,.68,.74,.33,.63,wood,'wood')
+  }
   // Passing traffic: rarer at night, 3 muted 90s body colours, every 3rd car reverses direction
   let period=curMode==='night'?42:24,passIdx=Math.floor((t+15)/period),phase=((t+15)%period+period)%period;
   let dir=((passIdx%3)+3)%3===2?-1:1;
-  let service=shift(now)
-  if(phase*6<31&&!(service.h>=7&&service.h<23&&service.bus>=0&&service.bus<18)){
+  if(phase*6<31&&!transit){
    let x=dir===1?phase*6-15:16-phase*6;
    let body=[mint,[.24,.34,.48],[.46,.22,.24]][((passIdx%3)+3)%3];
    // Low beltline, sloped pillars and steel wheels on a passing estate car.
@@ -1432,7 +1782,7 @@ function uploadRect(x,y,w,h){
 }
 upload()
 // the signs were painted before the page's fonts had loaded: paint them again once they have
-try{if(document.fonts&&document.fonts.load)Promise.all([document.fonts.load('700 70px "LR Sign"'),document.fonts.load('italic 600 70px "LR Sign"'),document.fonts.load('48px "LR Dot"')]).then(()=>{if(disposed)return;signs();uploadRect(0,512,2048,288)},()=>{})}catch(e){}
+try{if(document.fonts&&document.fonts.load)Promise.all([document.fonts.load('700 70px "LR Sign"'),document.fonts.load('italic 600 70px "LR Sign"'),document.fonts.load('48px "LR Dot"')]).then(()=>{if(disposed)return;signs();uploadRect(0,512,2048,288);if(!scene){townSigns();uploadRect(1024,454,1024,56)}},()=>{})}catch(e){}
 if(scene!==2&&covers.length){
  let batchCovers=covers.slice(0,16),remaining=batchCovers.length
  batchCovers.forEach((url,i)=>{let img=new Image();img.onload=()=>done(img);img.onerror=()=>done(null);function done(a){if(disposed)return;cover(i,a);if(!--remaining)uploadRect(0,816,2048,192)}img.src=url})
@@ -1500,6 +1850,10 @@ function mood(mode,wx){
  M={tint:mixc(L.tint,night?L.tint:[.86,.88,.92],grey*.6),fog:fog,
   fogp:curWx==='fog'?[5,30,.9]:curWx==='snow'||curWx==='storm'?[10,44,.75]:grey>.5?[14,52,.65]:[18,59,.57],
   lamp:L.lamp*(night||grey<.5?1:1.15),glow:L.glow*(curWx==='fog'?1.25:1)}
+ if(!night){
+  let bias=season==='autumn'?[1,.76,.55]:season==='winter'?[.7,.77,.96]:season==='spring'?[.82,.98,.92]:[1,.85,.69]
+  M.tint=mixc(M.tint,bias,.36)
+ }
  let st=L.sky.map(h=>{let c=mixc(hex(h),fog,grey*.75);return 'rgb('+c.map(v=>Math.round(v*255)).join(',')+')'})
  skyTile(st);uploadRect(0,256,256,256)
 }
@@ -1536,11 +1890,14 @@ function casework(aim,choice){
  }
 }
 const views=[null,[-1.73,1.52,6.92,-5.27,2.11,0],[.14,1.64,9.13,.48,4.52,-6],[14.98,1.69,4.05,11.24,1.82,0],[-4.02,1.58,-3.29,-5.84,1.22,1],[4.83,1.71,2.13,.77,1.75,-4.5],[0,2.34,8,0,2.6,-17],
- [-4.8,1.48,19.43,-1.65,2.74,0],[4.35,4.21,19.29,-1.6,2.68,0],
- [-2.47,1.33,5.33,-4.19,1.72,-1],[1.07,1.53,5.91,5.17,2.15,-1],[12.93,1.74,7.77,17.69,2.67,-5]]
+ [.46,1.57,15.09,-3.48,1.42,9.13],[4.35,4.21,19.29,-1.6,2.68,0],
+ [-2.47,1.33,5.33,-4.19,1.72,-1],[1.07,1.53,5.91,5.17,2.15,-1],[12.93,1.74,7.77,17.69,2.67,-5],
+ [4,1.344,14.68,4,2.51,0],[-2,5.49,14.66,-2,2.61,0],
+ [-5.44,1.52,-2.38,-5.44,1.39,1],[-7.926,1.58,-2.57,-7.38,1.42,2],
+ [2,1.35,.89,2,1.61,-5.88]]
 const frame=function(t,choice,pins,light,zoom,rest,aim,view=0,meter){
  if(disposed||(gl.isContextLost&&gl.isContextLost()))return;
- const index=view===2?1:view===6?2:view===5?3:view>=9?4:0,group=groups[index],low=meter&&meter.tier
+ const index=view===2?1:view===6?2:view===5||view===16?3:view>=9&&view<=11?4:0,group=groups[index],low=meter&&meter.tier
 
  let stretch=1
  let dt=lastT===null?.065:Math.min(.1,Math.max(.008,t-lastT));lastT=t
@@ -1570,7 +1927,7 @@ const frame=function(t,choice,pins,light,zoom,rest,aim,view=0,meter){
   X=shot[0];Y=shot[1];Z=shot[2]
   let dx=shot[3]-X,dz=Z-shot[5]
   A=Math.atan2(dx,dz);P=Math.atan2(shot[4]-Y,Math.hypot(dx,dz))
- }else{X=0;Y=scene?2.05:2.15;Z=scene?4:17.3;A=0;P=scene?-.092:.054}
+ }else{X=scene?0:2.64;Y=scene?2.05:1.68;Z=scene?4:17.28;A=scene?0:-.129;P=scene?-.092:.084}
  if(!scene){
   drift+=((rest&&!shot?1:0)-drift)*(1-Math.exp(-dt*(rest?.27:5)))
   if(!shot){
@@ -1580,14 +1937,14 @@ const frame=function(t,choice,pins,light,zoom,rest,aim,view=0,meter){
   }
  }
  let sa=Math.sin(A),ca=Math.cos(A),sp=Math.sin(P),cp=Math.cos(P)
- let fogc=view===5?[.05,.06,.09]:M.fog,fogp=view===5?[18,59,.57]:M.fogp
+ let fogc=view===5||view===16?[.05,.06,.09]:M.fog,fogp=view===5||view===16?[18,59,.57]:M.fogp
  gl.clearColor(fogc[0],fogc[1],fogc[2],1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
- gl.uniform3fv(U.tint,view===5?[.98,.82,.76]:M.tint);gl.uniform3fv(U.fogc,fogc);gl.uniform3fv(U.fogp,fogp);gl.uniform2f(U.lamp,view===5?1:M.lamp,low===2?0:DITHER)
+ gl.uniform3fv(U.tint,view===5||view===16?[.98,.82,.76]:M.tint);gl.uniform3fv(U.fogc,fogc);gl.uniform3fv(U.fogp,fogp);gl.uniform2f(U.lamp,view===5||view===16?1:M.lamp,low===2?0:DITHER)
  gl.uniform1f(U.stretch,stretch)
  gl.uniform3f(eye,X,Y,Z);gl.uniform4f(rot,ca,sa,cp,sp)
  render(group[0],group[1])
  if(aim&&aim.dock){dynHalos.length=0;aim.lens=stretch;casework(aim,choice)}
- else animate(t,view,low)
+ else {animate(t,view,low);if(view>=12)cutaway(view,t,low)}
  if(meter){meter.vertices=group[1]+used/15;meter.overflow=overflow}
  overflow=false
  gl.bindBuffer(gl.ARRAY_BUFFER,moving);gl.bufferSubData(gl.ARRAY_BUFFER,0,vertices.subarray(0,used))
@@ -1644,7 +2001,7 @@ frame.stock=function(list,wake){
  load();load()
 }
 frame.mood=mood
-frame.busActive=function(d){let sv=shift(d||new Date());return sv.h>=7&&sv.h<23&&sv.bus>=0&&sv.bus<18}
+frame.busActive=function(){return transit}
 frame.redrawSigns=function(){if(disposed||(gl.isContextLost&&gl.isContextLost()))return;signs();uploadRect(0,512,2048,288)}
 frame.dispose=function(reuseContext){
  if(disposed)return;
