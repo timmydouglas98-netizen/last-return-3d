@@ -1,21 +1,21 @@
 {
-  "ref": "33e47f418918ba028570e00e011640b18a7d47ba",
-  "version": "1.9.0",
+  "ref": "91e53ebfd59031488fcc23a4cbe6811b81647079",
+  "version": "1.10.0",
   "venues": {
     "street": {
-      "ref": "33e47f418918ba028570e00e011640b18a7d47ba",
-      "version": "1.9.0",
-      "sha256": "8fa4b9bdf4d99c87db4e4615340fdbabce6bb8cc4d2cb79b2900e34621db13dc"
+      "ref": "91e53ebfd59031488fcc23a4cbe6811b81647079",
+      "version": "1.10.0",
+      "sha256": "df2fcf475a2cae7194724c1f95e256d2976d721caea205c817ecd1410063b17a"
     },
     "video": {
-      "ref": "33e47f418918ba028570e00e011640b18a7d47ba",
-      "version": "0.30.0",
-      "sha256": "7aed5ccaff8b69588cbbbf58948e05d0cd95f5a56eebdeea40227e2da47d506c"
+      "ref": "91e53ebfd59031488fcc23a4cbe6811b81647079",
+      "version": "0.31.0",
+      "sha256": "5f37e4e81d2a785d13d48896ddfddaf30b917de9c377524c6c8af75335763130"
     },
     "karaoke": {
-      "ref": "33e47f418918ba028570e00e011640b18a7d47ba",
-      "version": "0.15.0",
-      "sha256": "6615ca8a5bca7c58c47038dee48fafbb7f83f01f8b200e418ca05d74d1e93db0"
+      "ref": "91e53ebfd59031488fcc23a4cbe6811b81647079",
+      "version": "0.16.0",
+      "sha256": "e99ee2fcf2f15e15b45b412809e62d16669533d0e4de17a77e7205ad8a47b884"
     }
   },
   "note": "Per-venue release manifest. Run python3 src/build.py (optionally with --ref-video / --ref-karaoke / --ref-street / --ref-all) to rebuild and refresh versions & sha256 hashes."
