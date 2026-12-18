@@ -6,6 +6,12 @@ Pell Lake keeps the real time of day but its own sun, so it gets dark around hal
 
 Each 3D scene is drawn at 640 × 360 in 15-bit colour with ordered dithering and nearest-neighbour textures, then scaled up, with a full-resolution interface over it. The renderer uses WebGL 1 with one static batch and one moving batch. If WebGL is unavailable, the illustrated rooms remain playable.
 
+## Friday Night Video · 0.12.0
+
+Look for the striped sunset above the double doors. Inside, the same stretch of Pell Lake appears on the timber-framed mural and the clerk's demo tape. The little monitor still opens Continue Watching. The green rack opens the catalogue, the red rack goes to New Releases, and Staff Picks sits on a raised card between them.
+
+The mural and tape share space reserved for outdoor materials in the existing texture sheet. At TV size the selected aisle takes over the full rack header. The remote controls, camera stops and two drawing passes are unchanged.
+
 ## The Long Winter · 0.11.2
 
 Press **Up** on the street with the controls visible to open **Ambience**. Use Up and Down to choose a row, Left and Right to change it, OK to save and start, or Back to cancel. Clock, weather and season also apply inside the venues. Automatic seasons use a northern hemisphere calendar. The real local clock still runs the bus and shop schedules.

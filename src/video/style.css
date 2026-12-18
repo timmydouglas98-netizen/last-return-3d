@@ -1779,10 +1779,10 @@ body.night .logo { box-shadow: 0 0 0 2px rgba(241,228,194,.25), 0 0 34px rgba(24
 #foyer.docked + .store .ceil,
 #foyer.docked + .store .wall>* {visibility:hidden}
 #foyer.docked + .store .wall .painted {
- visibility:visible; display:block; position:absolute; top:auto;bottom:3%;left:50%;
- transform:translateX(-50%);width:auto;max-width:82%;white-space:nowrap;
- background:#192b41;padding:.35vh 3vw .7vh;box-shadow:0 3px 0 #111b29;
- font:4.6vh/1.1 var(--lr-ui) !important;text-transform:uppercase;
+ visibility:visible; display:block; position:absolute; top:0;bottom:auto;left:50%;
+ transform:translateX(-50%);width:auto;white-space:nowrap;
+ background:transparent;padding:3.65vh 0 0;box-shadow:none;overflow:hidden;text-overflow:ellipsis;
+ font:700 5.7vh/1.1 sans-serif !important;max-width:52%;text-transform:uppercase;
  letter-spacing:.1em;color:#f7e6bf;text-shadow:none;
 }
 #foyer.docked + .store .shelf-wrap::before {display:none}
@@ -1813,3 +1813,20 @@ body.night .logo { box-shadow: 0 0 0 2px rgba(241,228,194,.25), 0 0 34px rgba(24
 .fixture[data-rack="cw"] .tape .prog {height:9%;background:#17191d;border:2px solid #ac9e7c}
 .fixture[data-rack="cw"] .prog i {background:#e8ba67}
 .fixture[data-rack="staff"] .tape .cover {border-bottom:4px solid #edc575}
+
+/* Printed stock labels stay small enough to leave sleeve art visible. */
+.store .new-sticker {font:700 1.52vh/1 sans-serif;letter-spacing:.04em;padding:.3vh .38vh;top:4%;right:2%;transform:rotate(4deg);border:1px solid #472120;background:#9c3023;color:#ffedc8;box-shadow:none}
+.store .signs-wrap {background:#211916;border-top:2px solid #b78448}
+.store .signs .sign:not(.current):not(.focused) {background:#133839;border-color:#876b4a;color:#f3dfba}
+.store .signs .sign.current:not(.focused) {background:#823324;color:#fff0bb;border-color:#ffca6e}
+@media (min-width:640px) and (orientation:landscape) {
+ #foyer:not(.docked) + .store .wall .painted {
+  position:absolute;display:block;left:23%;right:23%;bottom:20%;text-align:center;
+  font:700 4.7vh/1.1 sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#ffe9c4;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 2px #381d19
+ }
+ #foyer:not(.docked) + .store .tiles {color:transparent;background:linear-gradient(#142325 30%,#dfad62 30%,#dfad62 41%,#a54a2c 41%,#a54a2c 52%,#142325 52%)}
+ #foyer:not(.docked) + .store .tiles i {visibility:hidden}
+ #foyer:not(.docked) + .store .wall {background:#123636;border-bottom:4px solid #c58a46}
+ .store .logo .l1,.store .logo .l2 {font-style:italic}
+}
