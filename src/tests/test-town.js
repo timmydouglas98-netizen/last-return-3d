@@ -2,6 +2,7 @@
 // 2048x1024 atlas + texSubImage2D partial uploads, capacity of the reusable
 // animation buffer, skybox & Pell Lake horizon bounds, halo colours, and WORLD.odd() props.
 const fs=require('fs'),vm=require('vm'),assert=require('assert')
+let latest
 let batches=[],draws=[],staticMeshes=[],allocBytes=0,deletedShaders=0,fullUploads=0,subUploads=[],clearCol=null,videoPlaceholders=0,createdCanvases=[],atlasTiles=[],usedTiles=new Map()
 function recordTiles(data){
  for(let i=0;i<data.length;i+=15){
@@ -26,6 +27,7 @@ const gl=new Proxy({
   staticMeshes.push(data)
  },
  bufferSubData(_,offset,data){
+  latest=data
   assert.equal(offset,0)
   assert(data.byteLength+6*15*4<allocBytes)
   assert(data.every(Number.isFinite))
@@ -130,16 +132,78 @@ for(let scene=0;scene<3;scene++){
    assert(!stats.overflow&&stats.vertices<80000,'scheduled bus in view '+view)
    worst=Math.max(worst,stats.vertices)
   }
+  // Do not bring the karaoke bar's window texture to the service station.
+  const road=staticMeshes[1]
+  for(let i=0;i<road.length;i+=15)assert(!(road[i+11]===1281/2048&&road[i+12]===1/1024))
+  function renderAt(view,h,m,s,t=20,tier=0){
+   env.Date=class extends Date{constructor(){super(2026,11,18,h,m,Math.floor(s),Math.round(s%1*1000))}}
+   const stats={tier},n=draws.length
+   frame(t,0,pins,noop,0,true,null,view,stats)
+   assert(!stats.overflow&&stats.vertices<80000,'over budget at '+[view,h,m,s])
+   assert.equal(draws.length,n+2)
+   worst=Math.max(worst,stats.vertices)
+   return frame.busActive()
+  }
+  function foreground(){
+   const result=[]
+   for(let i=0;i<latest.length;i+=15){
+    const [x,y,z]=latest.subarray(i,i+3)
+    if(x< -2.65&&x> -3.37&&z>13.14&&z<13.49&&y>5.055&&y<5.6)result.push(...latest.subarray(i,i+15))
+   }
+   return result
+  }
+  renderAt(13,18,12,10)
+  const foliage=foreground()
+  assert(foliage.length>1200)
+  for(let i=0;i<24;i++){
+   renderAt(13,18,15,i,20+i*.3,i%3)
+   assert.deepEqual(foreground(),foliage)
+  }
+  // Scan a full traffic period for a moving vehicle shadow.
+  for(let view of [2,11]){
+   const samples=[]
+   for(let i=0;i<144;i++){
+    renderAt(view,20,2,i,i,2)
+    for(let j=0;j<latest.length;j+=15){
+     if(Math.abs(latest[j+3]+.046)<.00001&&Math.abs(latest[j+4]+.042)<.00001){
+      samples.push(latest[j+(view===2?2:0)])
+      break
+     }
+    }
+   }
+   assert(samples.length>8&&Math.max(...samples)-Math.min(...samples)>24)
+  }
   const sounds=[]
   env.SCORE={cue:id=>sounds.push(id)}
   for(let second=0;second<48;second++){
    const stats={tier:0}
+   env.Date=class extends Date{constructor(){super(2026,11,18,19,45,second)}}
    frame(100+second,0,pins,noop,0,true,null,7,stats)
    assert(!stats.overflow&&stats.vertices<80000,'bus performance '+second)
    assert.equal(frame.busActive(),second>=12&&second<46)
    worst=Math.max(worst,stats.vertices)
   }
   assert.deepEqual(sounds,['boots','arrival','brake','slide','fare','slide','depart'])
+  sounds.length=0
+  assert(renderAt(7,18,15,24))
+  assert(renderAt(2,18,15,25)===false)
+  assert(renderAt(7,18,15,26))
+  assert(renderAt(8,18,15,28))
+  assert(renderAt(7,18,15,29))
+  assert(!renderAt(7,18,15,48))
+  assert(!renderAt(7,23,15,24))
+  assert(!renderAt(7,6,45,25))
+  assert(!renderAt(7,13,0,24))
+  assert.deepEqual(sounds,[])
+  for(let minute of [0,15,30,45]){
+   sounds.length=0
+   for(let s=0;s<48;s++){
+    const active=renderAt(7,18,minute,s,s)
+    assert.equal(active,s>=12&&s<(minute===45?26:46))
+   }
+   assert.equal(sounds.includes('fare'),minute===0||minute===30)
+   assert.equal(sounds.includes('slide'),minute!==45)
+  }
   delete env.SCORE
   delete env.Date
   console.log("Largest scheduled sample",worst,"vertices")

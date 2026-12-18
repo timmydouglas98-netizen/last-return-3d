@@ -252,7 +252,7 @@ html.calm .lr-arrive .lr-place, html.calm .lr-arrive .lr-box { opacity: 1; trans
 <script>
 (function(){
 "use strict";
-var APP_VERSION = "1.10.1";
+var APP_VERSION = "1.10.2";
   // ---------- shared venue bridge (Friday Night Video <-> Saturday Night Karaoke <-> Strip Mall) ----------
   var FSN = (function () {
     var MAP = { street: "street.html", video: "store.html", karaoke: "bar.html" };
@@ -1388,6 +1388,71 @@ function tower(x,y,z){
  face(x,y+7,z+1.16,3.18,.8,'print0',warm)
  for(let i=0;i<5;i++)box(x,y+8.32+i*.16,z,3.85-i*.77,.17,2.63-i*.51,wine)
 }
+// A short estate car in local coordinates. Its nose is +Z. Transform the
+// submitted points in place so the tyres and beams follow the same bend.
+function estate(x,y,z,yaw,grade,colour,low){
+ const start=used,C=Math.cos(yaw),S=Math.sin(yaw)
+ const paint=E(colour),rubber=E([.046,.042,.062]),glass=E([.106,.149,.197])
+ floor(0,.032,0,1.79,4.19,'white',rubber)
+ box(0,.565,0,1.69,.607,4.05,paint)
+ box(0,1.069,-.31,1.542,.507,2.58,glass)
+ box(0,1.365,-.37,1.566,.107,2.39,paint)
+ quad([-.766,1.331,.806],[1.532,0,0],[0,-.474,.545],'white',glass)
+ quad([-.765,1.31,.849],[1.53,0,0],[0,-.068,.081],'white',E([.244,.258,.317]))
+ face(0,.575,2.04,.957,.238,'white',rubber)
+ for(let j=0;j<3;j++)face(0,.501+.074*j,2.049,.835,.017,'white',tin)
+ for(let j=0;j<4;j++)face(0,.949+.088*j,-1.606,1.432,.012,'white',tin)
+ quad([-.57,.89,1.332],[.556,.086,-.085],[0,.019,0],'white',rubber)
+ face(0,.605,-2.043,1.19,.08,'white',rubber)
+ for(let end of [-1,1]){
+  box(0,.313,end*2.026,1.748,.137,.115,rubber)
+  face(0,.33,end*2.091,.424,.118,'white',E(warm))
+  for(let side of [-1,1]){
+   let u=side*.844,w=end*1.298
+   ball(u,.291,w,.127,.319,.32,rubber,low?5:7)
+   ball(side*.946,.291,w,.041,.167,.17,E([.35,.36,.39]),5)
+   box(side*.78,1.08,end*.92-.348,.065,.47,.091,paint)
+   face(side*.644,.625,end*2.045,.341,.171,'white',E(end===1?warm:red))
+  }
+ }
+ for(let side of [-1,1]){
+  box(side*.842,1.019,.826,.188,.107,.152,paint)
+  for(let z of [-1.16,-.281])box(side*.861,.77,z,.02,.044,.152,rubber)
+  box(side*.784,1.086,-.458,.052,.45,.085,rubber)
+  box(side*.849,.532,0,.026,.061,3.83,rubber)
+  quad([side*.759,1.327,.81],[.032,0,0],[0,-.476,.544],'white',paint)
+ }
+ for(let i=start;i<used;i+=15){
+  let u=vertices[i],w=vertices[i+2],dz=w*C-u*S
+  vertices[i]=x+u*C+w*S
+  vertices[i+1]+=y+grade*dz
+  vertices[i+2]=z+dz
+ }
+ for(let side of [-1,1]){
+  let u=.644*side,w=C<-.5?-2.06:2.06,dz=w*C-u*S
+  if(w<0)dynHalos.push([x+u*C+w*S,y+.625+grade*dz,z+dz,.493,'255,66,38',.38])
+  else dynHalos.push([x+u*C+w*S,y+.625+grade*dz,z+dz,.77,'255,222,147',.51])
+ }
+ if(C>-.5)dynHalos.push([x+3.67*S,y+.09+grade*3.67*C,z+3.67*C,1.78,'255,203,124',.26,1.3,.24])
+}
+function localTraffic(now,road,low){
+ // One passage per block of town time. No timer or replay on camera entry.
+ let seconds=now.getTime()/1000,span=road?79:127,block=Math.floor(seconds/span)
+ let elapsed=seconds-block*span-(block*17%29)
+ if(elapsed<0||elapsed>16)return
+ let outbound=block%3===1
+ let body=[[.435,.191,.136],[.224,.339,.338],[.363,.368,.446],[.542,.422,.251]][block%4]
+ if(road){
+  let i=outbound?-4+elapsed*1.83:24-elapsed*1.94
+  if(i< -4||i>24)return
+  let slope=-.485*Math.cos(i*.25)/1.74
+  estate(1.94*Math.sin(i*.25)-.25+(outbound?1.91:-1.56),i*.087,8-i*1.74,
+    Math.atan(slope)+(outbound?Math.PI:0),-.05,body,low)
+ }else{
+  let x=outbound?37-elapsed*3.36:-8+elapsed*3.36
+  estate(x,-.095,outbound?2.79:1.47,outbound?-Math.PI/2:Math.PI/2,0,body,low)
+ }
+}
 function roadView(){
  horizon()
  floor(0,-.08,-9,60,44,winter?'white':'concrete',winter?frost:[.47,.47,.39],0,12,12)
@@ -1436,8 +1501,46 @@ function roadView(){
  }
  box(8.74,4.67,-7.4,8,.43,4,wine)
  face(8.74,4.67,-5.38,7.93,.082,'white',E(honey))
+ // Independent service station. The cool shop is open behind a row
+ // of cans and oil bottles. The roller door next door is shut.
  box(10.38,2.09,-12,10,3.58,3,navy)
- for(let i=0;i<4;i++)face(7+i*2,2.2,-10.46,1.89,2,'saloon',E(warm))
+ box(10.38,3.922,-11.71,10.31,.18,3.73,winter?frost:tin)
+ face(10.38,3.398,-10.456,9.98,.22,'white',E([.71,.25,.128]))
+ for(let j=0;j<3;j++){
+  let x=6.316+j*1.526
+  face(x,1.956,-10.447,1.409,2.04,'white',E([.334,.56,.555]))
+  face(x,2.799,-10.399,1.33,.093,'white',E([.84,1,.87]))
+  for(let h=0;h<3;h++){
+   face(x,1.113+h*.46,-10.343,1.381,.074,'white',iron)
+   for(let i=0;i<7;i++){
+    let u=x-.555+i*.183,b=1.152+h*.46,k=(j*5+i*7+h)%4
+    let height=.189+.046*k
+    face(u,b+height/2,-10.358,.145,height,'white',E([wine,tin,honey,pine][k]))
+    face(u,b+.116,-10.307,.128,.065,'white',E(warm))
+   }
+  }
+  face(x,2.616,-10.345,1.368,.069,'white',navy)
+ }
+ box(10.929,1.715,-10.441,1.392,2.69,.12,tin)
+ face(10.929,1.998,-10.372,1.18,1.86,'white',E([.36,.54,.56]))
+ face(10.929,2.461,-10.344,1.06,.352,'s7',E(white))
+ box(10.513,1.649,-10.291,.063,.51,.089,iron)
+ for(let i=0;i<12;i++)face(13.43,.534+i*.202,-10.433,3.28,.191,'white',mul(tin,1+.078*(i%2)))
+ face(13.41,3.113,-10.411,3.41,.504,'card6',E(warm))
+ for(let x of [6.7,10.1]){
+  box(x,.352,-6.72,1.58,.151,1.66,tin)
+  face(x,1.229,-6.359,.85,.364,'white',E([.71,.67,.511]))
+  for(let j=0;j<3;j++)face(x-.203+j*.194,1.979,-6.33,.103,.158,'white',E(warm))
+  for(let j=0;j<8;j++){
+   let a=Math.PI*j/8,b=Math.PI*(j+1)/8
+   limb([x+.64-.181*Math.cos(a),1.789-.982*Math.sin(a),-6.541],
+    [x+.64-.181*Math.cos(b),1.789-.982*Math.sin(b),-6.541],.037,iron)
+  }
+  box(x+.727,1.84,-6.54,.24,.09,.136,iron)
+  for(let j=0;j<4;j++)face(x,1.061-j*.078,-6.352,.503,.024,'white',navy)
+ }
+ for(let j=0;j<7;j++)box(5.85, .384+j*.08,-9.752,.72,.074,.736,j%2?tin:iron)
+ glow(8.14,2.64,-10.27,2.69,'138,219,201')
  tower(9,1,-21)
  for(let j=0;j<5;j++){
   let x=7.84+centre(j*4),z=3-j*6
@@ -1609,7 +1712,7 @@ function wash(t,view,low){
  }
  if(view===11){
   face(14.54,1.87,-7.96,.92,1.26,'flat',E([.47,.55+.11*Math.sin(Math.floor(t*4)),.96]))
-  if(t%80<8)dynHalos.push([10+(t%80)*2.3,.64,1,2.1,'255,223,155',.39,2.2,.48])
+
  }
 }
 
@@ -1650,10 +1753,10 @@ function part(name,x,y,z,c,yaw=0,pitch=0){
 function ramp(a,b,n){let f=Math.max(0,Math.min(1,(n-a)/(b-a)));return f*f*(3-2*f)}
 // Mara, in a plum parka and mustard scarf. Hip and knee joints share
 // endpoints so the soles stay planted as she lowers herself onto the seat.
-function mara(x,y,z,yaw,t,walk,sit,look,litByDoor){
+function mara(x,y,z,yaw,t,walk,sit,look,litByDoor,run){
  let C=Math.cos(yaw),S=Math.sin(yaw),stride=walk*Math.sin(t*5.45)
  let hip=y+.85-.282*sit+.024*Math.abs(stride),lum=.47+.47*litByDoor
- let wool=E(mul([.68,.21,.241],lum)),gold=E(mul([1,.68,.24],lum)),jeans=E(mul([.23,.31,.41],lum)),shoe=E([.095,.079,.092])
+ let wool=E(mul(run===1?[.15,.52,.51]:run===3?[.287,.442,.711]:[.68,.21,.241],lum)),gold=E(mul(run===1?[.97,.42,.23]:run===3?[.85,.78,.61]:[1,.68,.24],lum)),jeans=E(mul([.23,.31,.41],lum)),shoe=E([.095,.079,.092])
  let bend=.047+.103*sit+.125*look
  part('parka',x,hip,z,wool,yaw,bend)
  part('hood',x,hip,z,wool,yaw,bend)
@@ -1685,7 +1788,7 @@ function mara(x,y,z,yaw,t,walk,sit,look,litByDoor){
   dynHalos.push([hx+sn*(.21+f*.32),hy-.045+f*.18,hz+cs*(.21+f*.32),.072+f*.115,'220,222,242',.37*(1-f)])
  }
 }
-function routeSix(x,z,door,t,low){
+function routeSix(x,z,door,t,low,run){
  const cream=E([.81,.684,.463]),trim=E([.105,.31,.303]),black=E([.047,.056,.084])
  part('coach',x,0,z,trim);part('glass',x,0,z,black);part('canopy',x,0,z,cream);part('bumper',x,0,z,black)
  let front=z+1.14
@@ -1705,9 +1808,16 @@ function routeSix(x,z,door,t,low){
  face(x-.89,.91,front,5.34,.053,'white',E(peach))
  for(let i=0;i<6;i++){
   let u=x-3.103+i*.879
-  face(u,1.88,front,.795,.972,'flat',E(i===1||i===4?[.54,.44,.32]:[1,.81,.56]))
+  let occupied=(i+run)%5===1||i===4&&run!==2
+  // Glazed transom, overhead light, handrail and blue seat backs.
+  face(u,1.88,front,.795,.972,'white',E(occupied?[.54,.44,.32]:[.74,.55,.33]))
+  face(u,2.26,front+.006,.742,.068,'white',E([1,.916,.72]))
+  face(u,2.107,front+.009,.795,.042,'white',black)
+  face(u-.286,1.839,front+.012,.027,.806,'white',cream)
+  face(u+.093,1.577,front+.014,.394,.347,'white',E([.152,.222,.219]))
+  face(u+.093,1.746,front+.018,.395,.031,'white',cream)
   face(u,1.28,front,.841,.034,'white',cream)
-  if(i===1||i===4){
+  if(occupied){
    ball(u,1.78,front+.045,.125,.16,.046,iron,5)
    face(u,1.508,front+.095,.365,.254,'white',navy)
   }
@@ -1735,54 +1845,73 @@ function routeSix(x,z,door,t,low){
   dynHalos.push([x-3.8-f*1.24,.32+f*.69,front,.26+f*.34,'200,201,216',.23*(1-f)])
  }
 }
-let previousShot=-1,arrival=0,transit=false,lastBeat=-1
-function lastBus(t,view,sv,low){
- // On arrival at the dedicated camera, play one vignette immediately.
- // The other cameras always use local service time.
- if(previousShot!==view){arrival=t;previousShot=view;lastBeat=-1}
- let s=view===7&&t-arrival<52?t-arrival:sv.bus
- transit=s>=12&&s<46
- if(s<0||s>=46){lastBeat=-1;return}
- if(s<lastBeat)lastBeat=-1
- if(lastBeat>=0&&s-lastBeat<2&&typeof SCORE==='object'&&SCORE.cue){
-  for(let [at,sound] of [[.8,'boots'],[13,'arrival'],[22,'brake'],[24,'slide'],[31,'fare'],[34,'slide'],[36,'depart']])
-   if(lastBeat<at&&s>=at)SCORE.cue(sound)
+let transit=false,lastBeat=-1,lastRun=-1
+function lastBus(sv,low){
+ // A run belongs to a date and departure, never to a camera. The same
+ // coach can be seen from the window, then from the stop, mid-journey.
+ let s=sv.bus,run=sv.run
+ let boarding=run===0||run===3,alighting=run===1
+ let passing=run===2,end=passing?26:46
+ transit=s>=12&&s<end
+ if(s<0||s>=end){lastBeat=-1;return}
+ if(lastRun!==sv.trip||s<lastBeat)lastBeat=-1
+ if(lastBeat>=0&&s-lastBeat<1.55&&typeof SCORE==='object'&&SCORE.cue){
+  let cue=(at,id)=>{if(lastBeat<at&&s>=at)SCORE.cue(id)}
+  if(passing)cue(16,'car')
+  else{
+   if(boarding)cue(.8,'boots')
+   cue(13,'arrival');cue(22,'brake');cue(24,'slide')
+   if(boarding)cue(31,'fare')
+   cue(34,'slide');cue(36,'depart')
+  }
  }
- lastBeat=s
- let f=Math.floor(s*9)/9,open=ramp(24,25,s)-ramp(34,35,s)
+ lastBeat=s;lastRun=sv.trip
+ let f=Math.floor(s*9)/9,open=passing?0:ramp(24,25,s)-ramp(34,35,s)
  if(transit){
   let remain=1-Math.min(1,(s-12)/11)
-  let x=-4-22*remain*remain+.295*Math.max(0,s-36)**2
-  routeSix(x,7.54,open,s,low)
+  let x=passing?-30+4.41*(s-12):-4-22*remain*remain+.295*Math.max(0,s-36)**2
+  routeSix(x,7.54,open,s,low,run)
  }
- if(s<32){
-  let walkIn=Math.max(0,1-f/7),stand=ramp(19,20,f),sit=ramp(7,8,f)-stand
-  let approach=ramp(25,29.4,f),board=ramp(29.4,32,f)
-  let x=-4.63-6.24*walkIn+3.28*approach,z=10.02+.45*sit-.54*approach-1.23*board
-  let look=ramp(9,10,f)-ramp(11,12,f)+ramp(16,17,f)-ramp(18,19,f)
-  let yaw=1.57+1.57*(ramp(6,7,f)-ramp(23,25,f)+ramp(28,29.4,f))
+ if(alighting&&s>=25&&s<45){
+  let step=ramp(25,27.5,f),turn=ramp(26.8,28,f)
+  let x=-1.35+Math.max(0,f-27)*1.12,z=8.29+1.77*step
   floor(x,-.046,z,.59,.41,'white',iron)
-  mara(x,-.033+.56*board,z,yaw,f,(walkIn>0||f>25)?1:0,sit,look,open*approach)
+  mara(x,-.033+.56*(1-step),z,1.57*turn,f,1,0,ramp(33,34,f)-ramp(35,36,f),open*(1-step),1)
+ }
+ if(boarding&&s<32){
+  let standing=run===3
+  let walkIn=Math.max(0,1-f/(standing?10:7)),stand=ramp(19,20,f),sit=standing?0:ramp(7,8,f)-stand
+  let approach=ramp(standing?27.8:25,29.4,f),board=ramp(29.4,32,f)
+  // The late commuter comes from the east and waits by the kerb.
+  let x=standing?-2.15+11.34*walkIn+.8*approach:-4.63-6.24*walkIn+3.28*approach
+  let z=10.02+.45*sit-.54*approach-1.23*board
+  let look=ramp(9,10,f)-ramp(11,12,f)+ramp(16,17,f)-ramp(18,19,f)
+  let yaw=standing?4.71-1.57*ramp(9,10,f)-.65*approach+.65*board:
+    1.57+1.57*(ramp(6,7,f)-ramp(23,25,f)+ramp(28,29.4,f))
+  floor(x,-.046,z,.59,.41,'white',iron)
+  mara(x,-.033+.56*board,z,yaw,f,(walkIn>0||approach>0)?1:0,sit,look,open*approach,run)
  }
 }
-
 function nightAir(d){return winter&&d.getMinutes()%15<3}
 function shift(d){
  let h=d.getHours(),minute=h*60+d.getMinutes(),s=minute*60+d.getSeconds()+d.getMilliseconds()/1000
  let weekend=d.getDay()===5||d.getDay()===6
  let bus=h<7||h>=23?-1:weekend&&h>=18?s%900:s%1800-900,van=s-16200,taxi=s-85500
  let customer=(s-600+86400)%(weekend?900:1800)
- return {h,minute,bus,van,taxi,customer,weekend}
+ let trip=Math.floor(d.getTime()/900000)
+ // Advance once per half hour and use a different offset on each date.
+ let run=(Math.floor(minute/30)+d.getDate()+d.getMonth()+(minute%30<15?2:0))%4
+ return {h,minute,bus,van,taxi,customer,weekend,trip,run}
 }
-function serviceCar(x,z,bus,taxi){
- let w=bus?6.4:3.93,body=taxi?honey:bus?mint:warm
+function serviceCar(x,z,taxi){
+ let w=3.93,body=taxi?honey:warm
  box(x,.81,z,w,1.14,1.68,body)
  box(x,taxi?1.37:1.75,z,w-(taxi?1.47:.21),taxi?.54:1.03,1.56,iron)
  box(x,taxi?1.66:2.32,z,w-(taxi?1.42:.13),.127,1.65,warm)
  if(taxi)box(x,1.79,z,.61,.18,.26,E(honey))
- for(let i=0;i<(bus?7:2);i++){
-  let a=x+(i-(bus?3:.5))*(bus?.87:1.13)
-  face(a,taxi?1.37:1.8,z+.788,bus?.76:1,taxi?.41:.76,'flat',E(bus?[.92,.73,.43]:[.35,.36,.43]))
+ for(let i=0;i<2;i++){
+  let a=x+(i-.5)*1.13
+  face(a,taxi?1.37:1.8,z+.788,1,taxi?.41:.76,'white',E([.19,.25,.32]))
  }
  face(x,.92,z+.846,w,.139,'white',wine)
  for(let s of [-1,1]){
@@ -1825,10 +1954,10 @@ function neighbour(sec,start,end,z,coat,hat,job,base=0){
 function localLife(t,now,low,view){
  let q=shift(now),night=curMode==='night'
  // Weekend late shows get a second bus and a longer taxi stop.
- lastBus(t,view,q,low)
- if(q.van>=0&&q.van<165)serviceCar(4.2-Math.max(0,12-q.van)*2+Math.max(0,q.van-153)*1.5,4.18,false,false)
+ lastBus(q,low)
+ if(q.van>=0&&q.van<165)serviceCar(4.2-Math.max(0,12-q.van)*2+Math.max(0,q.van-153)*1.5,4.18,false)
  let stay=q.weekend?390:150
- if(q.taxi>=0&&q.taxi<stay)serviceCar(6.78-Math.max(0,11-q.taxi)*2+Math.max(0,q.taxi-stay+11)*1.6,4.87,false,true)
+ if(q.taxi>=0&&q.taxi<stay)serviceCar(6.78-Math.max(0,11-q.taxi)*2+Math.max(0,q.taxi-stay+11)*1.6,4.87,true)
  // Jo returns a tape after school. Nell stops for a drink on her
  // way to the night shift. The Friday regular arrives in time for a set.
  let seconds=q.minute*60+now.getSeconds()+now.getMilliseconds()/1000
@@ -1900,7 +2029,16 @@ function highCountry(){
   for(let j=0;j<3;j++)face(x-1.3+j*1.34,5.17,1.8,.97,1.63,'flat',j===0?iron:E([.78,.51,.32]))
   box(x,3.48,1.96,4.82,.24,.77,navy)
   face(x,2.87,1.84,4.12,.69,x<0?'print4':'town5',E(warm))
-  face(x,1.26,1.81,3.8,1.72,'saloon',E([.58,.51,.48]))
+  // Pie counter and ice depot have different displays.
+  for(let k=0;k<3;k++){
+   let u=x+(k-1)*1.23
+   face(u,1.26,1.81,1.169,1.72,'flat',E(x<0?[.98,.68,.41]:[.49,.72,.84]))
+   face(u,1.973,1.82,1.16,.098,'white',navy)
+   if(x<0){
+    face(u,.912,1.838,1.17,.089,'white',wood)
+    for(let j=0;j<3;j++)face(u-.37+j*.36,1.051,1.835,.274,.162,'white',wine)
+   }else face(u,.959,1.832,1.12,.415,'town5',E(white))
+  }
  }
  // A bicycle at the news box, including the narrow rims and front fork.
  for(let x of [-8.01,-6.95]){
@@ -2661,7 +2799,8 @@ function cutaway(v,t,low){
    let a=j*Math.PI/12,b=a+Math.PI/12
    quad([x-.418+.248*Math.cos(a),.921+.224*Math.sin(a),13.86],[.248*(Math.cos(b)-Math.cos(a)),.224*(Math.sin(b)-Math.sin(a)),0],[-.029*Math.cos(a),-.029*Math.sin(a),0],'white',iron)
   }
-  let sweep=/rain|snow|drizzle|storm/.test(curWx)?1.22*Math.sin(Math.min(1,(t%8.5)/1.66)*Math.PI):0
+  let interval=curWx==='storm'?4.9:curWx==='rain'?8.1:21
+  let sweep=/rain|snow|drizzle|storm/.test(curWx)?1.22*Math.sin(Math.PI*ramp(0,2.33,t%interval)):0
   for(let s of [-.25,.58]){
    let a=sweep+.052
    quad([x+s,1.088,13.32],[-.79*Math.cos(a),.79*Math.sin(a),0],[.009,.018,0],'white',iron)
@@ -2669,8 +2808,8 @@ function cutaway(v,t,low){
  }
  if(v===13){
   let x=-2,z=13.3
-  box(x,4.76,z,3.51,.108,.51,white,'wood')
-  box(x,4.18,z,3.51,1.08,.32,wood)
+  box(x,4.76,z,4.63,.108,.51,white,'wood')
+  box(x,4.18,z,4.63,1.08,.32,wood)
   for(let s of [-1,1])box(x+s*1.647,5.35,z,.779,1.96,.128,wood)
   for(let s of [-1,1]){
    box(x+s*1.287,5.35,z,.08,1.68,.106,wood)
@@ -2680,19 +2819,30 @@ function cutaway(v,t,low){
   for(let j=0;j<3;j++)box(x,5.91+j*.075,z,2.9,.044,.136,wood)
   for(let j=0;j<2;j++)box(x+.87,4.851+.075*j,z+.071,.521,.072,.299,j?pine:wine)
   for(let j=0;j<2;j++)face(x+.87,4.851+.075*j,z+.225,.4,.046,'white',warm)
-  let px=x-1.171
-  box(px,4.945,z,.29,.252,.276,wood)
-  box(px,5.074,z,.327,.049,.31,peach)
-  for(let j=0;j<11;j++){
-   let a=j*2.4,h=.27+.14*Math.sin(j*7),u=Math.cos(a)*.125
-   quad([px,5.08,z],[u,h,.14*Math.sin(a)],[.059,.012,0],'white',j%2?pine:mint)
-   quad([px+u,5.08+h,z+.14*Math.sin(a)],[.074*Math.cos(a),-.147,0],[.056,0,0],'white',j%2?pine:mint)
+  // Broad folded leaves with a fixed silhouette. No random numbers,
+  // wind, or per-frame rotations in this foreground.
+  let px=x-1.098
+  box(px,4.921,z,.231,.211,.229,wood)
+  box(px,5.028,z,.261,.052,.25,[.69,.356,.229])
+  face(px,4.963,z+.118,.229,.018,'white',honey)
+  floor(px,5.058,z,.209,.188,'white',iron)
+  for(let [dx,dy,dz] of [[-.214,.183,-.037],[.168,.241,-.059],[-.089,.345,.018],[.225,.131,.034],[.039,.277,.067],[-.174,.126,.104],[.094,.156,.128]]){
+   let a=[px,5.063,z],b=[dx*.48,dy*.72,dz*.51]
+   let w=dx<0?-.043:.043,fold=[w,-Math.abs(dx)*.093,-.018]
+   let mid=[px+b[0],a[1]+b[1],z+b[2]]
+   let tip=[dx-b[0],dy-b[1],dz-b[2]]
+   let leaf=dz>.05?[.149,.397,.283]:[.091,.309,.239]
+   for(let side of [-1,1]){
+    let edge=[side*fold[0],side*fold[1],fold[2]]
+    quad(a,b,edge,'white',mul(leaf,side>0?.75:1.07))
+    quad(mid,tip,edge,'white',mul(leaf,side>0?.89:1.29))
+   }
   }
   for(let j=0;j<3;j++){
    let xx=x+.325+j*.127,h=.139+.115*Math.sin(1+j*2)**2
    box(xx,4.818+h/2,z+.065,.094,h,.096,warm)
-   ball(xx,4.847+h,z+.065,.017,.038+.005*Math.sin(t*6+j),.017,E(honey),5)
-   dynHalos.push([xx,4.851+h,z+.095,.225,'255,162,65',.58])
+   ball(xx,4.847+h,z+.065,.017,.037+.002*Math.sin(t*1.48+j),.017,E(honey),5)
+   dynHalos.push([xx,4.851+h,z+.095,.185,'255,162,65',.41+.025*Math.sin(t*1.29+j)])
   }
 
  }
@@ -2702,8 +2852,10 @@ function cutaway(v,t,low){
   for(let j=0;j<3;j++)face(-5.54+j*.85,.742,-1.448,.718,.166,'white',navy)
   box(-5.98,1.344,-.81,.89,.735,.57,tin)
   face(-5.98,1.384,-1.11,.757,.516,'white',iron)
-  let signal=Math.floor(t/18)%3
-  face(-5.98,1.382,-1.124,-.682,.44,signal===0?'ident':signal===1?'saloon':'flat',E([.83,.94,1]))
+  let signal=Math.floor(t/47)%3
+  face(-5.98,1.382,-1.117,-.684,.442,'white',E([.34,.46,.61]))
+  face(-5.98,1.382,-1.124,-.682,.44,signal===0?'ident':signal===1?'grove1':'sky',E([.83,.94,1]))
+  if(signal!==0)face(-5.98,1.238,-1.128,-.617,.057,'print1',E(warm))
   for(let j=0;j<3;j++)face(-5.74+j*.056,1.04,-1.134,.04,.03,'white',j?navy:E(red))
   dynHalos.push([-5.98,1.37,-1.13,.66,'129,187,243',.15+.04*Math.sin(8*t)])
   for(let j=0;j<6;j++)face(-5.99,1.048+j*.009,-1.121,.266,.004,'white',iron)
@@ -2784,19 +2936,19 @@ function animate(t,view,low){
  let now=new Date();
  let isCalm=typeof document==='object'&&document.documentElement&&document.documentElement.classList&&document.documentElement.classList.contains('calm');
  if(!scene){
-  if(view!==7){previousShot=view;transit=false}
-  if(view>=9&&view<=11){wash(t,view,low);return}
+  transit=false
+  if(view===2||view===5||view===6||view===16||(view>=9&&view<=11))lastBeat=-1
+  if(view>=9&&view<=11){
+   wash(t,view,low)
+   if(!isCalm&&(view===10||view===11))localTraffic(now,false,low)
+   return
+  }
   if(view===6){waterLight(t,low);return}
   if(view===2){
    // The owner makes a round of the gallery every quarter hour.
    if(now.getHours()>=7&&now.getHours()<22)
     neighbour((now.getMinutes()%15)*60+now.getSeconds()+now.getMilliseconds()/1000,-12.32,-4.4,-2.68,mint,wood,0,.52)
-   // Distant approaching lights follow the curve of Lake Road.
-   let phase=(now.getTime()/1000)%113
-   if(phase<16){
-    let i=21-phase*1.35,z=8-i*1.74
-    for(let k of [-1,1])dynHalos.push([1.94*Math.sin(i*.25)+1.19+k*.76,.78+i*.087,z,.98,'255,215,153',.63])
-   }
+   if(!isCalm)localTraffic(now,true,low)
    return
   }
   if(view===5||view===16){
@@ -3180,12 +3332,17 @@ const frame=function(t,choice,pins,light,zoom,rest,aim,view=0,meter){
  overflow=false
  gl.bindBuffer(gl.ARRAY_BUFFER,moving);gl.bufferSubData(gl.ARRAY_BUFFER,0,vertices.subarray(0,used))
  render(moving,used/15);used=0
+ // Keep projected street lights behind the foreground at the window.
+ function behindSill(z,u,v){
+  return view===13&&z<13&&(u<186||u>760||v>273||(u<247&&v>151))
+ }
  for(let [x,y,z,r,c] of glows[index]){
   // The exterior bulbs are behind the windscreen header or curtains.
   if(z===2&&r===.55&&(view===8||view===12||view===13))continue
   let h=(x-X)*sa-(z-Z)*ca,d=h*cp+(y-Y)*sp
   if(d<.5)continue
   let u=400+464*((x-X)*ca+(z-Z)*sa)/d,v=225-464*((y-Y)*cp-h*sp)/d
+  if(behindSill(z,u,v))continue
   light(u,v,464*r/d,464*r/d,typeof c==='string'?c:'255,173,88',(.265+.026*Math.sin(t*2+x))*M.glow)
  }
  for(let item of dynHalos){
@@ -3193,6 +3350,7 @@ const frame=function(t,choice,pins,light,zoom,rest,aim,view=0,meter){
   let h=(x-X)*sa-(z-Z)*ca,d=h*cp+(y-Y)*sp
   if(d<.5)continue
   let u=400+464*((x-X)*ca+(z-Z)*sa)/d,v=225-464*((y-Y)*cp-h*sp)/d
+  if(behindSill(z,u,v))continue
   light(u,v,464*r*wx/d,464*r*hy/d,typeof c==='string'?c:'255,173,88',a!=null?a:(.265+.026*Math.sin(t*2+x))*M.glow)
  }
  if(cv.style.visibility!=='visible')cv.style.visibility='visible'
