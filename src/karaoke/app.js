@@ -1,4 +1,4 @@
-  var APP_VERSION = "0.16.3", APP_DATE = "19 Dec 2026";
+  var APP_VERSION = "0.17.0", APP_DATE = "19 Dec 2026";
   // Optional unlisted YouTube click-track video ID (clicks every 0.8s from 2.000s) for YouTube Sound Check
   var CHECK_YT_ID = "";
   function $(id) { return document.getElementById(id); }
@@ -61,7 +61,7 @@
     keys.sort(function (a, b) { return ((obj[b] && obj[b].t) || 0) - ((obj[a] && obj[a].t) || 0); });
     for (var i = max; i < keys.length; i++) delete obj[keys[i]];
   }
-  function rememberQueue(){try{sessionStorage.setItem("lr-queue", JSON.stringify(queue.map(function(q){return {song:q.song,singer:q.singer,singer2:q.singer2,mode:q.mode,phone:q.phone}})))}catch(e){}}
+  function rememberQueue(){if(barRoom&&barRoom.refreshBoard)barRoom.refreshBoard();try{sessionStorage.setItem("lr-queue", JSON.stringify(queue.map(function(q){return {song:q.song,singer:q.singer,singer2:q.singer2,mode:q.mode,phone:q.phone}})))}catch(e){}}
   function restoreQueue(){try{var a=JSON.parse(sessionStorage.getItem("lr-queue"));return Array.isArray(a)?a.filter(function(q){return q && q.song && typeof q.song.t==="string" && typeof q.singer==="string"}).map(function(q){q.song.a=typeof q.song.a==="string"?q.song.a:"";if(q.singer2!=null&&typeof q.singer2!=="string")delete q.singer2;return q}).slice(0,40):[]}catch(e){return []}}
   var queue = restoreQueue(), SC = "bar", S = null;   // S: the song on stage
 
@@ -775,7 +775,7 @@
   function openWall() {
     var h = '<div class="k">Pinned up behind the table</div><h3>The regulars</h3>';
     h += wall.length ? '<div class="pols">' + wall.slice(0, 10).map(polaroid).join("") + "</div>" : "<p>Nobody's sung here yet. Finish a song and " + esc(HOST) + " pins your polaroid up.</p>";
-    openModal(h + '<div class="btns"><span class="btn plain f" data-act="close">Back</span></div>', null, "wide");
+    openModal(h + '<div class="btns"><span class="btn plain f" data-act="close">Back</span></div>', null, "wide regulars-wall");
   }
 
   // ---------- behind the bar: settings ----------
@@ -1560,6 +1560,7 @@
     if (nudges === 0 && natural) noteParts.push("Locked in · zero nudges");
     var sessionNote = noteParts.length ? '<p class="sm" style="text-align:center;margin-top:4px">' + esc(noteParts.join(" · ")) + "</p>" : "";
     wall.unshift({ who: who(q), t: q.song.t, a: q.song.a, s: score, d: Date.now() }); wall = wall.slice(0, 40); store.set("snk-wall", wall);
+    if(barRoom&&barRoom.refreshBoard)barRoom.refreshBoard();
     WORLD.log("sang", who(q) + ": " + q.song.t);
     audioReady(); sfx("applause");
     var nx = queue[0];

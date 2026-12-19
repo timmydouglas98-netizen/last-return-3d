@@ -328,3 +328,20 @@ html.calm #lyBreak { animation: none !important; }
 .card.request-board .qrow small {color:#583d2c}
 .card.request-board .qrow b {border-right:2px dashed #9e6554;padding-right:13px}
 .card.request-board .qrow.on {color:#281d1e;text-shadow:none;background:#ffda76}
+
+/* Saturday Night's wine-coloured binder, brass edging and cream stock. */
+#scBook {background:radial-gradient(ellipse at 38% 24%,#dc984741,transparent 67%),repeating-linear-gradient(92deg,#331e21,#583227 98px,#35201b 100px,#29171d 104px)}
+#binder {background:linear-gradient(90deg,#451727,#872d40 43%,#3a1323 50%,#7b2138 57%,#47182a);border-color:#301424}
+#binder:before {border:3px double #daa35b}
+#binder .pg h2 {color:#692034;box-shadow:inset 0 -3px #a3654c}
+#binder .ln:not(.on) {box-shadow:inset 0 -1px #b289624f}
+#binder .ln.on {background:#30223a;box-shadow:inset 0 0 0 3px #63243a,inset 0 0 0 5px #c08e5a}
+#binder .ln.on .t {color:#ffe8af}
+#binder .ln.on .a,#binder .ln.on .code {color:#efc9b4}
+#binder .tab:not(.on):not(.cur) {background:#30223a!important;color:#ffe0af;border-color:#a76f47}
+#binder .tab.cur:not(.on) {background:#76253e!important;color:#ffe6ae;border-color:#dfab67}
+#binder .tab.on {background:#ffda82!important;color:#26172d;border-color:#321421}
+.card.regulars-wall {background:#462034;border:10px double #c38756;box-shadow:8px 12px 0 #130f1b}
+.card.regulars-wall .k {color:#ffc68a}
+.card.regulars-wall h3 {color:#ffe2b1;font-family:var(--lr-sign);font-style:italic}
+.card.request-board {background:#1c2834;border-color:#bd8753}

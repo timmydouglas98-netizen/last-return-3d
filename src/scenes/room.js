@@ -485,6 +485,7 @@ function roomView(root,scene,place,spots,start,choose,back,tick,opts){
     z=1-Math.min(1,Math.max(0,ms-returnTime-85)/325);
     if(!z)clearZoom();
    }
+   if(opts.displayBoard&&live.loungeBoard)opts.displayBoard(live)
    live(calm?2:t,current,spots,light,scene===1&&current<2?z:(z>0?1:0),ambient&&!calm&&!still&&!locked,aim,view,meter);
    if(!bgCleared){bgCleared=true;root.style.backgroundImage='none'}
    if(shelf&&aim&&aim.covers&&aim.sx&&z>.68){
@@ -554,6 +555,7 @@ function roomView(root,scene,place,spots,start,choose,back,tick,opts){
  }
  return {dock:dock,pullBack:pullBack,view:function(){return view},
   redrawSigns:function(){if(live&&live.redrawSigns){live.redrawSigns();poke()}},
+  refreshBoard:function(){if(live&&live.loungeBoard){live.boardDirty=true;poke()}},
   stock:function(urls){lastStock=urls;if(live&&live.stock)live.stock(urls,poke)},
   key:key,paint:paint,select:focus,refresh:readWorld,destroy:destroy,
   message:function(t,ms,sub){root.classList.add('lr-detail');get('.lr-label').textContent=t;get('.lr-sub').textContent=sub||'';msgUntil=Date.now()+(ms||3000);wake();setTimeout(function(){if(!destroyed&&Date.now()>=msgUntil)paint()},(ms||3000)+50)},

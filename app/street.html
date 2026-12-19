@@ -252,7 +252,7 @@ html.calm .lr-arrive .lr-place, html.calm .lr-arrive .lr-box { opacity: 1; trans
 <script>
 (function(){
 "use strict";
-var APP_VERSION = "1.11.0";
+var APP_VERSION = "1.12.0";
   // ---------- shared venue bridge (Friday Night Video <-> Saturday Night Karaoke <-> Strip Mall) ----------
   var FSN = (function () {
     var MAP = { street: "street.html", video: "store.html", karaoke: "bar.html" };
@@ -984,6 +984,13 @@ if(id==='brick')for(let j=0;j<16;j++)for(let k=-1;k<6;k++){rect(k*51+(j%2)*25,j*
 if(id==='roof'||id==='wood')for(let n=0;n<256;n+=16){rect(n,0,2,256,'#0006');rect(n+2,0,1,256,'#fff2')}
 if(id==='ceiling')for(let n=0;n<256;n+=128){rect(n,0,3,256,'#15162288');rect(0,n,256,3,'#15162288')}
 if(id==='carpet')for(let n=0;n<190;n++){C.save();C.translate(rand()*256,rand()*256);C.rotate(rand()*6);rect(0,0,9,2,['#876754','#456087','#775773'][n%3]);C.restore()}
+if(scene===2&&id==='carpet'){
+ rect(0,0,256,256,'#30213c')
+ for(let x=16;x<256;x+=32)for(let y=16;y<256;y+=32){
+  sparkle(x,y,6,'#824858')
+  rect(x-1,y-1,2,2,'#c18a5c')
+ }
+}
 if(scene===1&&id==='carpet'){
  rect(0,0,256,256,'#542e38')
  for(let i=0;i<256;i+=4)rect(0,i,256,1,'#a969542e')
@@ -1038,27 +1045,7 @@ if(id!=='white'&&id!=='tree'){
 })}
 // Reuse the two interior-only floor and ceiling slots while on the street.
 function shopGlass(){
- tile('saloon',1280,0,256,256,()=>{
-  let light=C.createLinearGradient(0,0,0,256)
-  light.addColorStop(0,'#733832');light.addColorStop(.47,'#ffbe67');light.addColorStop(1,'#9d4640')
-  rect(0,0,256,256,light)
-  for(let n=0;n<4;n++){
-   let x=n*14
-   for(let a of [x,242-x]){
-    rect(a,0,14,256,'#702638bd');rect(a,0,5,256,'#2e1d31a6');rect(a+6,0,3,256,'#ff996548')
-   }
-  }
-  rect(126,0,4,65,'#301e29')
-  for(let i=0;i<27;i++)rect(113-i,61+i,30+i*2,1,'#793235')
-  rect(90,87,76,6,'#fff2bb')
-  for(let i=0;i<10;i++){
-   let x=9+i*26,h=19+(i*17)%32
-   rect(x+4,194-h,6,19,'#483130');rect(x,208-h,14,h,i%3?'#3e2932':'#343931')
-   rect(x,214-h,14,7,'#ce8855')
-  }
-  rect(0,208,256,48,'#3a2030')
-  C.rotate(.31);rect(78,-80,23,400,'#ffdcc429');rect(111,-80,6,400,'#ffdcc429')
- })
+ loungeGlass()
  tile('flat',1536,0,256,256,()=>{
   rect(0,0,256,256,'#ffe9c2')
   for(let i=0;i<17;i++){
@@ -1106,6 +1093,7 @@ function materials(){
  ['white','brick','road','roof','wood','carpet','ceiling','tree','sky','concrete'].forEach((m,i)=>material(m,i,['#fff','#392628','#545461','#348685','#714432','#645067','#ccc6b6','#222','#111','#a29989'][i]));
  if(!scene)shopGlass()
  if(scene===1)videoPrints()
+ if(scene===2)loungePrints()
  signs()
  // Painted face maps. Indoors they sit in row 1 (512..992,256..352); on the street
  // grove0/grove1 occupy that band, so the two shop clerks (face0/face1) sit in the free
@@ -1223,6 +1211,137 @@ function videoPrints(){
   C.font='bold 16px sans-serif';C.textAlign='center';C.fillStyle='#ffe9be';C.fillText(name,46,22,84)
  }))
 }
+// The lounge's brass crescent and the little four-point stars on its glass.
+function sparkle(x,y,r,c){
+ C.fillStyle=c;C.beginPath();C.moveTo(x,y-r)
+ for(let i=1;i<=8;i++){
+  let a=i*Math.PI/4,d=i%2?r*.25:r
+  C.lineTo(x+Math.sin(a)*d*.78,y-Math.cos(a)*d)
+ }
+ C.fill()
+}
+function moon(x,y,r,bg){
+ C.fillStyle='#ffcf76';C.beginPath();C.arc(x,y,r,0,Math.PI*2);C.fill()
+ C.fillStyle=bg;C.beginPath();C.arc(x+r*.4,y-r*.29,r*.86,0,Math.PI*2);C.fill()
+ sparkle(x+r*.52,y-r*.12,r*.45,'#fff4c4')
+}
+function loungeGlass(){
+ // Opposite ends of the same room, the back bar on the left and booth on the right.
+ for(let i=0;i<2;i++)tile('pane'+i,1280+128*i,0,128,160,()=>{
+  let g=C.createLinearGradient(0,0,0,160)
+  g.addColorStop(0,'#24182b');g.addColorStop(.54,i?'#e88a60':'#efaa62');g.addColorStop(1,'#56253c')
+  rect(0,0,128,160,g)
+  if(!i){
+   for(let j=0;j<3;j++){
+    let y=66+30*j
+    rect(0,y,128,4,'#391f2c');rect(0,y+4,128,2,'#ffcf89')
+    for(let k=0;k<12;k++){
+     let x=k*10+j,h=9+(k*13+j*5)%12
+     if((k+3*j)%7===0)continue
+     rect(x,y-h,7,h,'#3b2429');rect(x+2,y-h-6,3,7,'#382634');rect(x,y-h+4,7,5,'#c38150')
+    }
+   }
+  }else{
+   for(let j=0;j<9;j++)rect(j*15,97,14,55,j%2?'#84253e':'#73233b')
+   rect(0,96,128,3,'#ed9457');rect(27,120,94,5,'#381d28');rect(64,125,6,28,'#431e29')
+   for(let x of [47,75]){rect(x,102,6,18,'#381731');rect(x+1,98,3,6,'#381731')}
+   for(let x of [12,87]){
+    rect(x,51,26,37,'#682031');rect(x+3,54,20,28,'#361c31');sparkle(x+12,67,8,'#f4be7e')
+   }
+  }
+  for(let x of [0,9,111,120]){rect(x,0,9,160,'#611b34');rect(x,0,3,160,'#ce594b')}
+  let x=i?59:39,h=i?59:27
+  rect(x,0,2,h,'#281627')
+  for(let j=0;j<17;j++)rect(x-9-j*.54,h+j,18+j*1.08,1,j%5?'#ffbb61':'#cd7045')
+  rect(x-19,h+17,38,4,'#fff5bb')
+  rect(0,143,128,17,'#281830')
+  C.rotate(.33);rect(86,-52,12,206,'#ffe1ad28');rect(103,-52,4,206,'#ffe1ad20')
+ })
+ tile('lobby',1280,160,128,96,()=>{
+  rect(0,0,128,96,'#492138');moon(60,44,36,'#492138')
+  for(let x of [16,110])sparkle(x,62,10,'#ffc88e')
+  rect(0,89,128,2,'#ffce87')
+ })
+ tile('bill',1408,160,128,96,()=>{
+  rect(0,0,128,96,'#391d30');rect(5,5,118,86,'#fcd893')
+  C.textAlign='center';C.font='bold 28px sans-serif';C.fillStyle='#632137'
+  C.fillText('OPEN',64,37);C.fillText('MIC',64,69)
+  rect(12,76,104,5,'#aa423f')
+ })
+}
+// The bar can use the whole cover row. Only the two boards change after startup.
+function lakeAtNight(){
+  let g=C.createLinearGradient(0,0,0,164)
+  g.addColorStop(0,'#100f2a');g.addColorStop(.5,'#283461');g.addColorStop(.82,'#875275');g.addColorStop(1,'#ff9a65')
+  rect(0,0,640,200,g)
+  for(let i=0;i<94;i++){
+   let x=i*193%640,y=(i*43+i*i*13)%128
+   if(i%7===0)sparkle(x,y,3+i%5,'#ffc38e')
+   else rect(x,y,2,2,'#fbdbbd')
+  }
+  for(let x=0;x<640;x++){
+   let h=133+12*Math.sin(x*.024)+7*Math.sin(x*.058)+3*Math.sin(x*.34)
+   rect(x,h,1,56,'#33294b')
+   rect(x,151+6*Math.cos(x*.036)+2*Math.sin(x*2),1,20,'#181b36')
+  }
+  rect(0,162,640,38,'#2c294a')
+  for(let i=0;i<63;i++){
+   let x=i*73%640,y=153+Math.sin(i)*4
+   rect(x,y,3,2,'#ffc079');rect(x,165,2,i%9,'#af6871')
+   rect(i*137%640,164+i*13%35,7+i%26,2,'#7b5169')
+  }
+}
+function loungePrints(){
+ tile('nightfall',0,816,640,200,lakeAtNight)
+ tile('folio',640,816,256,160,()=>{
+  rect(0,0,256,160,'#631e31');rect(7,7,242,146,'#e6b973');rect(10,10,236,140,'#631e31')
+  moon(124,48,29,'#631e31')
+  C.font='bold 39px Georgia,serif';C.textAlign='center';C.fillStyle='#fff0c2';C.fillText('SONGBOOK',128,124,222)
+ })
+ tile('clubphone',896,816,128,176,()=>{
+  rect(0,0,128,176,'#ffdea0');rect(6,6,116,164,'#351e32')
+  rect(42,23,44,73,'#ffdea0');rect(46,31,36,53,'#391e37');moon(63,57,15,'#391e37')
+  C.textAlign='center';C.font='bold 24px sans-serif';C.fillStyle='#ffe099'
+  C.fillText('PHONE',64,128);C.fillText('REQUESTS',64,154,104)
+ })
+ chalk([],[])
+}
+function chalk(names,photos){
+ tile('nextup',1024,816,256,192,()=>{
+  rect(0,0,256,192,'#1c2834')
+  C.textAlign='center';C.fillStyle='#ffcd89';C.font='bold 38px Georgia,serif';C.fillText('Up next',128,43)
+  for(let x of [28,227])sparkle(x,30,13,'#ef9a83')
+  rect(12,55,232,2,'#c88e67')
+  if(!names.length){
+   C.fillStyle='#f1e5c3';C.font='italic 30px Georgia,serif'
+   C.fillText('Taking',128,108);C.fillText('requests',128,145)
+  }
+  names.slice(0,3).forEach((n,i)=>{
+   rect(12,66+i*41,232,34,i?'#f0ddb4':'#ffc87b')
+   C.fillStyle='#411e30';C.font='bold 25px sans-serif';C.fillText((i+1)+'   '+n,128,92+i*41,212)
+  })
+ })
+ tile('regulars',1280,816,320,192,()=>{
+  rect(0,0,320,192,'#522939')
+  C.textAlign='center';C.fillStyle='#ffd598';C.font='italic bold 34px Georgia,serif';C.fillText('The regulars',160,43)
+  if(!photos.length){
+   for(let i=0;i<5;i++){
+    let x=40+i*60
+    C.fillStyle='#241d30';C.beginPath();C.arc(x,112,36,0,Math.PI*2);C.fill()
+    C.fillStyle=i%2?'#e9a464':'#c34e52';C.beginPath();C.arc(x,112,15,0,Math.PI*2);C.fill()
+    rect(x-2,110,4,4,'#401c2b')
+   }
+  }
+  photos.slice(0,4).forEach((name,i)=>{
+   C.save();C.translate(45+76*i,111);C.rotate(i%2?.08:-.09)
+   rect(-36,-49,72,109,'#ffe6c0');rect(-31,-44,62,72,'#312543')
+   C.drawImage(C.canvas,512+(2+i%3)*96,256,96,96,-24,-39,48,54)
+   rect(-27,13,54,14,i%2?'#a34242':'#266668')
+   C.fillStyle='#361d2a';C.font='bold 17px sans-serif';C.fillText(name,0,49,64)
+   rect(-4,-50,8,9,'#de553b');C.restore()
+  })
+ })
+}
 function signs(){
  const SERIF='"LR Sign", Georgia, serif',DOT='"LR Dot", "Courier New", monospace';
  let store=prefsName('fnv-prefs','Friday Night Video'),bar=prefsName('snk-prefs','Saturday Night Karaoke').replace(/\s*karaoke$/i,'')||'Saturday Night';
@@ -1235,9 +1354,29 @@ function signs(){
   ['OPEN','#ff7861','#1d101b','bold 83px sans-serif',9],
   ['RETURNS','#201e26','#e8c36a','bold 77px sans-serif',0],
   ['STAFF PICKS','#efe6cf','#24403a','48px '+DOT,2],
-  ['VHS  ·  $3.50','#f2b25c','#1b1512','48px '+DOT,2],
+  ['','','#221d30','',0], // spare panel used by the lounge cutaways
   ['BE KIND  REWIND','#1f2a44','#e8c36a','bold 68px sans-serif',0]];
  labels.forEach(([txt,fg,bg,font,blur],i)=>tile('s'+i,i%4*512,512+Math.floor(i/4)*96,512,96,()=>{rect(0,0,512,96,bg);
+ if(i===10){
+  // Smaller copy of the cloth for the street's two lounge cameras.
+  if(!scene){C.scale(512/640,96/200);lakeAtNight()}
+  return
+ }
+ if(i===1||i===2){
+  const ink='#26172d'
+  rect(0,0,512,96,ink)
+  if(i===1){
+   moon(51,47,39,ink)
+   for(let x of [17,86,486])sparkle(x,x===86?21:67,9,'#ed907e')
+   C.font='italic 600 77px '+SERIF;C.textAlign='center';C.textBaseline='middle'
+   C.fillStyle='#b13557';C.fillText(txt,285,55,378)
+   C.fillStyle='#ffdfac';C.fillText(txt,283,48,378)
+  }else{
+   for(let x of [8,409])for(let j=0;j<3;j++)rect(x,29+j*17,95,5,j===1?'#ffbd6b':'#d8586d')
+   C.font='bold 75px sans-serif';C.fillStyle='#ff8990';C.textAlign='center';C.fillText(txt,256,76,284)
+  }
+  return
+ }
  if(i===0){
   rect(0,0,512,96,'#103436')
   ;['#ffdf91','#ec944b','#bb4630'].forEach((c,k)=>{
@@ -1263,11 +1402,6 @@ function signs(){
   for(let k of [0,1,2])for(let x of [0,445])rect(x,27+k*17,67,11,['#ffda81','#ee8c3c','#db5130'][k])
   C.font='900 64px sans-serif';C.textAlign='center';C.textBaseline='middle';C.fillStyle='#fff0c5';C.fillText(txt,256,52,i===4?234:354)
   return
- }
- if(i<3){
-  for(let y of [3,7,89,93])rect(5,y,502,1,'#e7c290bb')
-  for(let x of [10,500])for(let y of [12,82])rect(x,y,3,3,'#f0ce99')
-  for(let j=0;j<90;j++)rect(j*67%512,0,1,4+j%16,'#32172850')
  }
  C.font=font;C.textAlign='center';C.textBaseline='middle';C.fillStyle=fg;C.shadowColor=fg;C.shadowBlur=blur;C.fillText(txt,256,52,i<3?464:484);C.shadowBlur=0}))
 }
@@ -1433,8 +1567,19 @@ function lakeRoad(){
  box(9.14,8.02,-1.04,1.13,.147,.97,slate)
  for(let x of [8.925,9.342])box(x,8.22,-1.04,.239,.323,.245,cedar)
  box(7,1.44,.216,1.17,1.09,.087,iron)
- face(7,1.44,.262,1.01,.951,'saloon',E([.92,.66,.4]))
- for(let x of [6.79,7.21])box(x,1.44,.276,.042,.98,.042,wine)
+ face(7,1.44,.262,1.01,.951,'lobby',E(white))
+ for(let x of [6.43,7.57])box(x,1.44,.276,.042,1.07,.042,honey)
+ box(7,.507,.211,1.1,.51,.075,wine)
+ face(7,.507,.255,1.02,.433,'white',[.236,.091,.123])
+ for(let x of [6.09,7.91]){
+  box(x,1.19,.21,.212,2.38,.34,wood)
+  face(x,1.21,.389,.054,2.27,'white',honey)
+  box(x,1.75,.399,.212,.57,.205,iron)
+  face(x,1.75,.509,.153,.448,'white',E([1.23,.751,.38]))
+  glow(x,1.75,.54,.865)
+ }
+ floor(7,.019,.719,1.96,1.017,'white',wine)
+ for(let j=0;j<3;j++)floor(7,.022,.357+j*.35,1.91,.032,'white',honey)
  box(7,.117,.203,1.37,.148,.047,tin)
  // Wet kerb, pavement joints, storm drains and broken parking paint.
  for(let i=-8;i<=8;i++)floor(i*1.64,.009,.9,.022,1.73,'white',iron)
@@ -2333,9 +2478,11 @@ function street(){
  face(-8.9,.64,1.01,1.37,.34,'print2')
  box(-8.9,.26,1.01,1.2,.21,.03,iron)
  for(let j=0;j<13;j++){
-  let c=j%2?wine:[.72,.58,.38]
+  let c=j%2?wine:[.279,.082,.157]
   quad([2.92+j*.613,2.87,.02],[.614,0,0],[0,-.35,.83],'white',c)
   face(3.227+j*.613,2.455,.86,.614,.15,'white',c)
+  face(3.227+j*.613,2.413,.866,.609,.031,'white',honey)
+  face(2.963+j*.613,2.455,.868,.036,.146,'white',peach)
  }
  for(let x of [4,10]){
   for(let i=0;i<3;i++)box(x-.45+i*.45,4.69,.25,.19,.36+.08*i,.22,wood)
@@ -2422,7 +2569,20 @@ function street(){
  }
  face(7,3.28,0,9,6.56,'brick',white,.45,4,4);for(let x of [2.5,11.5])side(x,3.28,-5,10,6.56,'brick',white,1,5,4);
  for(let x of [4,7,10]){box(x,5.15,.06,1.45,1.77,.16,iron);box(x,5.15,.17,.07,1.55,.06,iron);box(x,5.15,.17,1.33,.069,.06,iron)}
- box(7,6.51,0,9.24,.24,.4,iron);face(7,3.76,.07,6,.82,'s1',E(white));face(7,3,.07,5.7,.68,'s2',E(white));
+ box(7,6.51,0,9.24,.24,.4,iron);
+ // A stepped enamel marquee with two banks of small incandescent lamps.
+ box(7,3.523,.147,7.69,1.306,.254,[.148,.089,.171])
+ for(let y of [2.902,4.14])box(7,y,.295,7.779,.054,.102,honey)
+ for(let s of [-1,1]){
+  for(let j=0;j<3;j++){
+   let x=7+s*(3.37+j*.207)
+   box(x,3.515,.314,.188,1.19-.17*j,.145,wine)
+   face(x,3.515,.391,.048,1.089-.17*j,'white',E(peach))
+  }
+  for(let j=0;j<6;j++)face(7+s*3.139,3.062+j*.184,.343,.071,.066,'white',E(honey))
+ }
+ face(7,3.728,.302,5.984,.786,'s1',E(white))
+ face(7,3.112,.302,5.32,.428,'s2',E(white))
  box(7,1.15,.1,1.55,2.3,.18,[.58,.19,.14],'wood');box(7.55,1,.23,.08,.32,.09,E(amber));
  for(let x of [4.45,9.55]){box(x,1.42,.07,2.15,1.53,.16,iron);box(x,2.47,.23,.52,.09,.45,amber)}
  for(let x of [4,7]){
@@ -2433,7 +2593,7 @@ function street(){
  for(let x of [-10.9,-8.1,-5.76,-4.24,-2,1]){box(x,2.36,.28,.16,.08,.48,iron);box(x,2.314,.41,.17,.03,.19,E(warm))}
  for(let x of [-10.65,-8.35,-6.6,-3.45,-1.48,.68])box(x,1.58,.027,.034,1.65,.082,iron);
  box(-4.16,1.12,.04,.055,2.19,.06,amber);
- box(8.35,1.17,.055,.62,.84,.05,iron);face(8.35,1.17,.09,.57,.78,'m3');
+ box(8.19,1.257,.16,.334,.615,.125,iron);face(8.19,1.257,.229,.302,.564,'bill',E(warm))
  
  // Parked hatchback
  for(let x of [-9.84,-8.16])for(let z of [2.95,5.45]){
@@ -2465,8 +2625,14 @@ function street(){
   glow(x,2.95,-.8,2.5)
  }
  for(let x of [4.45,9.55]){
-  face(x,1.42,.18,1.96,1.36,'saloon',E(white))
-  for(let j=-1;j<=1;j++)box(x+j*.59,1.42,.2,.045,1.38,.04,wine)
+  face(x,1.42,.18,1.96,1.36,x<7?'pane0':'pane1',E(white))
+  for(let s of [-1,1]){
+   box(x+s*.82,1.42,.232,.063,1.38,.092,wine)
+   face(x+s*.88,1.42,.292,.022,1.38,'white',honey)
+  }
+  box(x,1.823,.215,2.084,.053,.109,wine)
+  face(x,.366,.127,2.076,.543,'wood',wine)
+  for(let y of [.151,.59])face(x,y,.134,2.023,.035,'white',honey)
   box(x,.69,.27,2.22,.09,.42,wood)
   box(x,2.09,.24,2.18,.067,.21,wine)
   glow(x,1.43,.26,2)
@@ -2527,10 +2693,154 @@ function plant(x,y,z,s){
  ball(x,y+.23*s,z,.29*s,.36*s,.29*s,[.8,.33,.2])
  for(let i=0;i<10;i++)ball(x+s*Math.sin(i*4)*.24,y+s*(.68+rand()*.48),z+s*Math.cos(i*4)*.24,.13*s,.31*s,.14*s,mul(mint,.45+rand()*.5))
 }
-function lamp(x,y,z){
- box(x,(y+4.5)/2,z,.024,4.5-y,.024,iron)
- ball(x,y,z,.34,.28,.34,[1,.46,.18]);ball(x,y-.14,z,.26,.16,.26,E(warm))
- glow(x,y-.15,z,1.45)
+// Saturday Night. The same room is also seen from the booth and after closing.
+function lounge(){
+ const plum=[.22,.067,.132],blue=[.094,.105,.19],brass=[.73,.432,.207],oak=[.354,.167,.115]
+ // Coffered ceiling, pendant shades and a low brass picture rail.
+ for(let z of [-7.4,-5,-2.36]){
+  box(0,4.32,z,14,.31,.27,oak)
+  face(0,4.21,z+.14,14,.036,'white',brass)
+ }
+ for(let x of [-5.6,-2.8,0,2.8,5.6])box(x,4.34,-3.9,.154,.17,8.1,oak)
+ for(let x of [-6.95,6.95]){
+  side(x,.69,-3,10,1.38,'wood',plum,0,5,1)
+  box(x,1.4,-3,.09,.062,10,brass)
+ }
+ for(let [x,y,z] of [[-4.77,3.17,-3.12],[-2.11,3.17,-3.12],[4.09,3.57,-2.04]]){
+  box(x,(y+4.5)/2,z,.022,4.5-y,.022,iron)
+  box(x,y+.17,z,.106,.17,.106,brass)
+  for(let j=0;j<8;j++){
+   let a=j*Math.PI/4,b=a+Math.PI/4
+   function rim(r,h,v){return [x+r*Math.sin(v),y+h,z+r*Math.cos(v)]}
+   let p=rim(.21,.149,a),q=rim(.21,.149,b),u=rim(.349,-.17,a),v=rim(.349,-.17,b)
+   let color=E(j%2?[.94,.46,.22]:[1.14,.69,.31])
+   // Two triangles form each facet.
+   function panel(a,b,c){
+    let uv=textures.white
+    for(let k of [a,b,c])putV(k[0],k[1],k[2],color[0],color[1],color[2],0,0,0,0,0,uv[0],uv[1],uv[2],uv[3])
+   }
+   panel(p,q,v);panel(p,v,u)
+  }
+  ball(x,y-.177,z,.364,.039,.364,brass)
+  ball(x,y-.209,z,.306,.064,.306,E([1.25,1.02,.63]))
+  glow(x,y-.17,z,1.61,'255,171,79')
+ }
+ // Recessed stage. Brass footlights and a lead that follows the floor to the amp.
+ box(2,.18,-6,6.65,.36,3.7,oak)
+ floor(2,.364,-6,6.62,3.68,'wood',[.93,.78,.89],.46,3,1)
+ face(2,.175,-4.139,6.64,.31,'white',plum)
+ for(let y of [.059,.326])face(2,y,-4.131,6.64,.026,'white',brass)
+ for(let i=0;i<10;i++){
+  let x=-.98+i*.66
+  face(x,.194,-4.128,.215,.082,'white',iron)
+  face(x,.194,-4.122,.148,.049,'white',E(honey))
+ }
+ for(let j=0;j<19;j++){
+  let a=j*.39
+  quad([2+.122*j,.377,-4.65-.24*Math.sin(a)],[.123,0,.24*(Math.sin(a)-Math.sin(a+.39))],[0,0,.026],'white',iron)
+ }
+ face(2,2.34,-7.64,6.7,3.94,'white',blue)
+ for(let x of [.3,3.7])glow(x,2.63,-7.02,1.63,'238,94,88')
+ face(2,2.08,-7.61,5.75,3.4,scene?'nightfall':'s10',E([.88,.85,1]))
+ // Padded proscenium and gathered velvet. Each fold fans out above the tieback.
+ for(let s of [-1,1]){
+  let edge=2+s*3.39
+  box(edge,2.31,-7.11,.29,3.94,.5,oak)
+  face(edge,2.3,-6.849,.069,3.84,'white',brass)
+  for(let j=0;j<9;j++){
+   let x=edge-s*(.16+j*.072),z=-7.19+Math.sin(j*2.5)*.085
+   let c=mul(wine,.72+.49*Math.sin(j*2.6))
+   quad([x,1.69,z],[s*.141,0,.02],[-s*j*.069,2.43,0],'white',c)
+   quad([x,1.69,z],[s*.141,0,.02],[-s*j*.057,-1.33,.01],'white',mul(c,.85))
+  }
+  box(edge-s*.38,1.71,-7.062,.734,.109,.141,brass)
+  box(edge-s*.65,1.54,-6.989,.059,.32,.049,honey)
+ }
+ box(2,3.954,-7.077,7.06,.477,.419,plum)
+ for(let i=0;i<5;i++){
+  let x=-.8+i*1.4
+  ball(x,3.788,-7.014,.711,.29,.226,wine)
+  face(x,3.847,-6.77,.107,.107,'white',E(honey))
+ }
+ box(2,3.083,-7.39,4.39,.837,.123,blue)
+ face(2,3.083,-7.318,4.32,.783,'s1',E(white))
+ face(2,2.49,-7.316,3.45,.378,'s2',E(white))
+ for(let x of [-.5,4.6]){
+  box(x,1.051,-5.7,.88,1.37,.75,iron)
+  face(x,1.051,-5.316,.784,1.261,'white',blue)
+  for(let y of [.79,1.387]){
+   let r=y<1?.291:.182
+   ball(x,y,-5.31,r,r,.042,[.35,.24,.24])
+   ball(x,y,-5.283,r*.86,r*.86,.05,iron)
+   ball(x,y,-5.242,r*.37,r*.37,.041,[.2,.16,.19])
+  }
+  face(x,1.616,-5.223,.206,.05,'white',brass)
+ }
+ box(2,1.103,-4.65,.046,1.502,.046,iron)
+ box(2,1.33,-4.65,.068,.093,.068,brass)
+ ball(2,.398,-4.65,.304,.052,.302,iron)
+ limb([1.891,1.809,-4.64],[2.104,1.951,-4.65],.046,iron)
+ ball(2.116,1.957,-4.65,.093,.1,.095,[.89,.76,.66])
+ // The bar mirror, three staggered shelves and a row of little golden lights.
+ box(-4.23,2.37,-7.82,5.09,3.23,.23,oak)
+ face(-4.23,2.36,-7.69,4.89,2.97,'white',blue)
+ for(let x of [-6.5,-4.99,-3.47,-1.96])box(x,2.41,-7.44,.074,2.97,.46,brass)
+ for(let k=0;k<3;k++){
+  let y=1.58+k*.723
+  box(-4.23,y,-7.39,4.97,.097,.626,oak)
+  face(-4.23,y,-7.071,4.93,.034,'white',brass)
+  face(-4.23,y+.104,-7.65,4.71,.102,'white',E([.98,.52,.19]))
+  for(let j=0;j<15;j++){
+   if((j+2*k)%6===1||j===4&&k===1)continue
+   let x=-6.322+j*.298
+   bottle(x,y+.05,-7.31,(j*7+k+j%2)%3)
+   if((j+k)%4===0)box(x,y+.546,-7.31,.064,.081,.064,brass)
+  }
+ }
+ for(let i=0;i<4;i++){
+  let x=-5.67+i*.936
+  box(x,1.217,-7.42,.869,.552,.639,[.32,.156,.118])
+  face(x,1.232,-7.09,.236,.047,'white',brass)
+ }
+ for(let x of [-5.73,-4.23,-2.73])glow(x,2.14,-7,1.6,'255,152,68')
+ for(let x of [-4.6,-3.18,-1.76]){
+  ball(x,.049,-.85,.367,.042,.367,iron)
+  box(x,.43,-.85,.12,.86,.12,iron)
+  ball(x,.697,-.85,.427,.057,.427,brass)
+  ball(x,.818,-.85,.45,.141,.45,wine)
+  ball(x,.923,-.85,.357,.056,.357,[.62,.167,.189])
+ }
+ if(scene){
+  // Channel-tufted banquette and the tent card for phone requests.
+  box(4.42,.74,-1.94,3.13,1.48,.56,plum)
+  for(let i=0;i<11;i++){
+   let x=2.996+i*.284
+   box(x,1.04,-1.652,.269,.776,.128,mul(wine,1+.073*(i%2)))
+   face(x,1.123,-1.58,.035,.035,'white',brass)
+  }
+  box(4.42,1.478,-1.91,3.18,.039,.57,brass)
+  box(4.42,.34,-1.42,3.13,.65,.68,[.54,.147,.202])
+  box(3.64,.64,-.32,2.93,.12,1.23,oak)
+  face(3.64,.647,.309,2.92,.041,'white',brass)
+  box(3.64,.32,-.32,.22,.64,.22,iron)
+  for(let x of [3.43,4])ball(x,.706,-.33,.162,.009,.162,warm)
+  bottle(3.43,.715,-.33,1);bottle(4,.715,-.33,0)
+  box(2.72,.977,-.25,.406,.546,.06,plum)
+  face(2.72,.977,-.214,.381,.516,'clubphone',E(warm))
+  box(2.72,.722,-.25,.49,.042,.229,brass)
+  // A pencil on a half-filled request slip.
+  floor(2.586,.71,.103,.43,.279,'white',warm)
+  for(let j=0;j<4;j++)floor(2.555,.715,.014+.048*j,.29,.012,'white',wine)
+  limb([2.723,.727,.186],[2.92,.727,-.075],.014,honey)
+  for(let x of [4.28,5.7])box(x,1.31,-4.18,.1,2.62,.1,oak)
+  box(4.99,1.69,-4,1.73,.913,.17,oak)
+  face(4.99,1.69,-3.9,1.622,.839,'regulars',E(warm))
+ }
+ box(4.99,2.81,-4,1.73,1.311,.17,oak)
+ face(4.99,2.81,-3.908,1.64,1.233,'white',brass)
+ face(4.99,2.81,-3.901,1.568,1.155,scene?'nextup':'white',scene?E(warm):blue)
+ for(let x of [4.33,5.65])box(x,3.951,-4,.026,1.094,.029,brass)
+ box(.06,4,-2.11,.025,1,.025,iron)
 }
 function interior(){
  // A neighbourhood noticeboard, transistor radio and the heater under the posters.
@@ -2545,16 +2855,15 @@ function interior(){
 
   if(district.tin)box(2.58,1.33,-2,.36,.18,.36,wine)
  }else{
-  face(-5.36,.69,-1.6,.86,.27,'print4')
-  for(let j=0;j<7;j++)box(4.98+Math.sin(j)*.31,2.45+j*.095,-3.85,.11,.037,.012,peach)
+  lit(2,2,-5.49,3.19,[.25,.25,.78])
+  lit(-3.65,1.5,-1.96,2.7,[1,.52,.28])
  }
 
- for(let x of [-5,-2,1,4])for(let z of [-2,-6])lit(x,3,z,4.3,scene===1?[.73,.6,.49]:[.82,.38,.24])
- floor(0,0,-2,14,12,scene?'carpet':'wood',scene===1?white:[1,.64,.65],.65,8,8)
- floor(0,4.5,-2,14,12,scene?'ceiling':'concrete',scene===1?[.46,.38,.34]:[.52,.31,.37],.8,8,7)
+ for(let x of [-5,-2,1,4])for(let z of [-2,-6])lit(x,3,z,4.3,scene===1?[.73,.6,.49]:[.57,.32,.31])
+ floor(0,0,-2,14,12,scene?'carpet':'wood',scene===1?white:[1,.83,.94],.65,8,8)
+ floor(0,4.5,-2,14,12,scene?'ceiling':'concrete',scene===1?[.46,.38,.34]:[.25,.19,.293],.8,8,7)
  face(0,2.25,-8,14,4.5,scene===1?'concrete':'brick',scene===1?[.41,.29,.26]:[1.6,1.35,1.1],.52,7,3)
  for(let x of [-7,7])side(x,2.25,-2,12,4.5,'wood',white,.7,7,2)
- if(scene!==1)for(let x of [-5,-2,2,5])lamp(x,3.44,-4.6)
  for(let x of [-6.45,6.45])plant(x,0,-5,scene===1?1.26:1.7)
  if(scene===1){
   // A panoramic print in stained pine surrounds, washed by a row of tube lights.
@@ -2625,32 +2934,7 @@ function interior(){
   face(4.095,2.427,-4.49,.054,.028,'white',E(red))
   glow(3.42,2.91,-4.44,1.8,'116,211,255')
  }else{
-  box(2,.18,-6,6.65,.36,3.7,wood)
-  for(let i=0;i<32;i++)box(-1.35+i*.215,2.2,-7.68,.22,4.4,.26+.18*Math.sin(i*2),mul(wine,1+.4*Math.cos(i*2)))
-  face(2,2.88,-7.31,4.55,.75,'s1',E(white));face(2,2.19,-7.3,3.32,.52,'s2',E(white))
-  for(let x of [-.5,4.6]){box(x,1,-5.7,.84,1.37,.75,iron);for(let y of [.73,1.32])ball(x,y,-5.31,.285,.285,.07,[.22,.16,.2])}
-  box(2,1.1,-4.65,.042,1.5,.042,iron);ball(2,1.89,-4.65,.1,.13,.1,warm)
-  ball(2,.39,-4.65,.3,.05,.3,iron)
-  for(let y of [1.65,2.36,3.07]){
-   box(-4.23,y,-7.54,5.1,.09,.7,wood)
-   for(let j=0;j<17;j++)bottle(-6.42+j*.27,y+.05,-7.4,j%3)
-  }
-  for(let x of [-4.6,-3.18,-1.76]){
-   box(x,.43,-.85,.12,.86,.12,iron);ball(x,.84,-.85,.45,.12,.45,wine)
-  }
-  if(scene){
-   box(4.42,.71,-1.94,3.13,1.42,.56,wine)
-   box(4.42,.34,-1.42,3.13,.65,.68,[.66,.2,.24])
-   box(3.64,.64,-.32,2.93,.12,1.23,wood)
-   box(3.64,.32,-.32,.22,.64,.22,iron)
-   bottle(3.43,.71,-.31,1);bottle(4,.71,-.44,0)
-   box(2.72,.92,-.25,.35,.42,.06,warm)
-   for(let j=0;j<7;j++)for(let k=0;k<7;k++)if(rand()<.55)face(2.63+j*.03,.83+k*.03,-.211,.03,.03,'white',navy)
-  }
-  for(let i=0;i<8;i++)box(-2.31+(i%2)*.33-.17,1.356,-2.09+.1*Math.floor(i/2),.25,.01,.017,wine)
-  box(4.99,2.72,-4,1.58,1.21,.17,wood);face(4.99,2.72,-3.9,1.47,1.08,'white',navy)
-  for(let j=0;j<5;j++)box(4.9,3.05-j*.16,-3.87,.65+(j%3)*.17,.04,.025,warm)
-  box(.06,4,-2.11,.025,1,.025,iron)
+  lounge()
  }
  let x=scene===1?3.52:-3.65
  box(x,.58,-2.21,4.52,1.16,1.18,white,'wood')
@@ -2668,7 +2952,7 @@ function interior(){
  for(let a of [-2.16,-.74,.74,2.16])box(x+a,.52,-1.609,.061,.89,.039,wood)
  box(x,.13,-1.584,4.51,.16,.078,iron)
  box(x,1.117,-1.533,4.64,.032,.043,honey)
- plant(x+1.87,1.25,-2.3,.61)
+ if(scene===1)plant(x+1.87,1.25,-2.3,.61)
  if(scene===1){
   box(-1.12,1.153,.128,.266,.399,.096,[.71,.48,.29])
   face(-1.12,1.15,.18,.02,.41,'white',warm)
@@ -2707,8 +2991,24 @@ function interior(){
   for(let j=0;j<6;j++)box(4.5,1.72-j*.05,-1.87,.33+.1*Math.sin(j),.017,.01,mint)
   for(let i=0;i<4;i++){box(1.7,1.29+i*.079,-1.96,.51,.074,.37,iron);face(1.7,1.29+i*.079,-1.77,.44,.058,'white',i%2?peach:warm)}
  }else{
-  box(-2.3,1.29,-1.92,.91,.1,.64,navy);floor(-2.3,1.35,-1.92,.81,.56,'white',warm)
-  ball(-4.77,1.34,-1.85,.19,.1,.19,honey)
+  for(let j=0;j<3;j++){
+   let u=x+(j-1)*1.44
+   face(u,.574,-1.571,1.332,.714,'white',[.234,.082,.118])
+   for(let i=0;i<13;i++)face(u-.594+i*.099,.574,-1.56,.026,.68,'white',wood)
+  }
+  box(x,.273,-1.367,4.39,.064,.068,honey)
+  for(let i of [-2,0,2])box(x+i,.27,-1.48,.074,.067,.227,wood)
+  box(-2.3,1.31,-1.92,1.025,.126,.744,wine)
+  // An angled binder rest keeps the gold cover visible from the doorway.
+  for(let u of [-2.727,-1.873])box(u,1.48,-2.19,.049,.241,.056,honey)
+  quad([-2.806,1.627,-2.245],[1.012,0,0],[0,-.245,.671],scene?'folio':'wood',E(warm))
+  face(-2.3,1.306,-1.542,.949,.059,'white',warm)
+  for(let j of [-1,1])box(-2.3,1.307+j*.05,-1.539,1.023,.028,.025,wine)
+  ball(-4.77,1.278,-1.85,.235,.036,.228,iron)
+  ball(-4.77,1.347,-1.85,.193,.134,.191,honey)
+  box(-4.77,1.502,-1.85,.052,.08,.052,iron)
+  ball(-4.77,1.552,-1.85,.069,.026,.069,warm)
+  glow(-4.77,1.55,-1.77,.49)
  }
 }
 function bottle(x,y,z,i){let c=[mint,peach,honey][i];box(x,y+.16,z,.135,.32,.137,mul(c,.59));box(x,y+.39,z,.057,.16,.061,mul(c,.63))
@@ -2887,23 +3187,21 @@ function cutaway(v,t,low){
   }
   face(-4.13,.834,-2.238,-.789,.124,'s8',E(warm))
   paperLamp(-3.655,1.01,-1.746,.812,t)
-  floor(-5,.036,-.56,1.91,.87,'carpet',wine)
+  floor(-5,.036,-.56,1.91,.87,'white',wine)
+  for(let i=0;i<8;i++)floor(-5,.041,-.91+i*.1,1.85,.033,'white',iron)
   face(-5,2.37,-.119,-1.29,.25,'s11',E(warm))
   dynHalos.push([-5,2.51,-.16,.76,'252,185,120',.17])
  }
  if(v===5||v===16){
-  // A trailing microphone lead and low lamps on the stage lip.
-  for(let j=0;j<18;j++){
-   let a=j*.39
-   quad([2+.11*j,.389,-4.65-.24*Math.sin(a)],[.117,0,.24*(Math.sin(a)-Math.sin(a+.39))],[0,0,.026],'white',iron)
-  }
-  for(let j=0;j<10;j++){
-   let x=-.98+j*.66
-   face(x,.245,-4.136,.136,.047,'white',E(honey))
-   dynHalos.push([x,.26,-4.12,.34,'252,129,48',.31])
-  }
+  for(let j=0;j<10;j++)dynHalos.push([-.98+j*.66,.194,-4.12,.34,'252,129,48',.31])
   for(let x of [-.2,4.18])dynHalos.push([x,2.46,-7.14,1.74,'255,99,64',.21,1,1.72])
   face(4.99,3.12,-3.81,1.38,.271,'card9',E(warm))
+  for(let j=0;j<3;j++){
+   let y=2.854-j*.194
+   face(4.99,y,-3.813,1.087,.154,'white',j===1?peach:warm)
+   face(4.598,y,-3.804,.047,.149,'white',wine)
+   face(4.938,y,-3.804,.516-j*.064,.026,'white',wood)
+  }
   if(v===5){
    for(let j=0;j<3;j++){
     let x=-3.9+j*1.05
@@ -3144,6 +3442,19 @@ function cutaway(v,t,low){
  }
 }
 
+function mirrorBall(t){
+ ball(.06,3.38,-2.11,.334,.334,.334,[.3,.27,.32])
+ for(let j=0;j<6;j++){
+  let b=(j-2.5)*.436,r=.329*Math.cos(b),y=3.38+.329*Math.sin(b)
+  for(let i=0;i<14;i++){
+   let a=i*Math.PI/7+t*.213+j*.056,s=Math.sin(a),c=Math.cos(a)
+   let h=.13*Math.cos(b),w=.426*r,dr=.131*Math.sin(b)
+   let value=.48+.17*Math.sin(i*23+j*8)+.62*Math.pow(Math.max(0,Math.cos(a*3+j*.57)),6)
+   let color=mul([warm,[.67,.83,.97],peach,white][(i+j)%4],value)
+   quad([.06+(r+dr/2)*s-w*c/2,y-h/2,-2.11+(r+dr/2)*c+w*s/2],[w*c,0,-w*s],[-dr*s,h,-dr*c],'white',E(color))
+  }
+ }
+}
 function animate(t,view,low){
  dynHalos.length=0;
  let now=new Date();
@@ -3169,9 +3480,9 @@ function animate(t,view,low){
     let a=t*.22+j*5.8
     floor(2+Math.sin(a)*2.8,.376,-6+1.34*Math.cos(a*1.75),.089,.075,'white',E(j%2?peach:mint))
    }
-   ball(.06,3.38,-2.11,.35,.35,.35,tin)
+   mirrorBall(t)
    for(let j=0;j<4;j++){
-    let a=t*.89+j*1.571
+    let a=t*.42+j*1.571
     quad([2.06,3.68,-4.66],[Math.cos(a)*1.29,0,Math.sin(a)*1.29],[-Math.sin(a)*.18,.02,Math.cos(a)*.18],'white',wood)
    }
    return
@@ -3241,10 +3552,13 @@ function animate(t,view,low){
   let clock=hr*60+now.getMinutes()
   if(clock>=1425||clock<330){
    for(let x of [4.45,9.55]){
-    face(x,1.41,.219,1.94,1.35,'saloon',E([.35,.29,.27]))
+    face(x,1.41,.219,1.94,1.35,x<7?'pane0':'pane1',E([.35,.29,.27]))
     for(let i=0;i<4;i++)face(x-.74+i*.48,1.19,.233,.074,.72,'white',iron)
    }
-   if(clock>1431||clock<330)face(7,3.76,.09,6,.82,'s1',E([.37,.32,.36]))
+   if(clock>1431||clock<330){
+    face(7,3.728,.31,5.984,.786,'s1',E([.37,.32,.36]))
+    face(7,3.112,.31,5.32,.428,'s2',E([.37,.32,.36]))
+   }
   }
   if(hr>=5&&hr<10){
    for(let j=0;j<3;j++)box(1.92,.17+j*.34,.68,.74,.33,.63,wood,'wood')
@@ -3332,13 +3646,10 @@ function animate(t,view,low){
   let hour=now.getHours()
   if(hour>=15||hour<2)person(2.88,-.37,-1.4,t+1,mint,wood,3)
   if(hour>=18||hour<1)person(3.92,-.33,-1.39,t+2,honey,iron,4)
-  ball(.06,3.38,-2.11,.35,.35,.35,[.7,.69,.76])
-  for(let j=0;j<44;j++){
-   let a=j*.56+t*.79,b=Math.floor(j/11)*.45-.72
-   box(.06+.347*Math.sin(a)*Math.cos(b),3.38+.34*Math.sin(b),-2.11+.347*Math.cos(a)*Math.cos(b),.1,.091,.09,E([warm,mint,peach,white][j%4]))
-  }
+  mirrorBall(t)
+  for(let j=0;j<5;j++)dynHalos.push([-.98+j*1.32,.2,-4.1,.68,'255,129,43',.24])
   for(let i=0;i<(low?16:48);i++){
-   let a=i*7.22+t*.29
+   let a=i*7.22+t*.103
    let x=1+Math.sin(a)*3.9,z=-4+Math.cos(a)*2.5
    floor(x,z< -4.15&&x> -1.3&&x<5?.371:.015,z,.094,.065,'white',E(i%2?honey:mint))
   }
@@ -3458,7 +3769,7 @@ function mood(mode,wx){
 const cuts=[
  [[-2.3,1.62,6,-5,1.8,0],[4.65,1.55,5.25,7,1.94,0],[11.62,1.63,3.55,12.95,1.72,1]],
  [[-2.5,1.42,-.65,-3.9,1.17,-3],[-1.22,1.52,-1.72,-.52,1.16,-4.11],[2,1.65,-1.15,3.4,2.91,-4.5],[3.57,1.69,-.55,4.5,1.54,-2],[2.2,1.77,.23,3.6,1.34,-2.3],[2.58,1.66,-1.14,3.06,1.75,-3.37],[-.5,1.85,1.2,-1.2,.96,-.24],null,[2.71,.83,-.12,2.07,.51,-1.54],[1.93,1.69,-.9,1.7,1.39,-1.96],[-1.9,2.18,-.91,-1.815,2.238,-3.9],[-1.53,1.41,1.09,-1.25,1.16,-.1]],
- [[-1.95,2.32,-.95,-2.3,1.28,-1.9],[.78,1.23,-1.8,2,1.67,-5.3],[3.61,1.71,-.93,4.99,2.72,-4],[-3.86,1.83,-.64,-4.7,1.34,-1.9],[2.11,1.33,.84,2.72,.9,-.21],[1.76,1.38,.9,3.26,1.16,-1.34],null]
+ [[-1.95,2.32,-.95,-2.3,1.28,-1.9],[.78,1.23,-1.8,2,1.67,-5.3],[3.61,1.71,-.93,4.99,2.81,-4],[-3.86,1.83,-.64,-4.7,1.34,-1.9],[2.11,1.33,.84,2.72,.977,-.21],[1.76,1.38,.9,4.99,1.69,-4],null]
 ]
 // A row of clamshells, recessed rails and brass shelf lips in the real
 // shop. Cover art stays in the DOM at panel resolution. Convert the visible
@@ -3576,6 +3887,17 @@ const frame=function(t,choice,pins,light,zoom,rest,aim,view=0,meter){
  if(cv.style.visibility!=='visible')cv.style.visibility='visible'
 }
 // The atlas stays origin-clean. Failed or non-CORS posters keep the local artwork.
+// Update only when the visible singers change. The shared street never sees names.
+let lastChalk='[[],[]]'
+frame.boardDirty=scene===2
+frame.loungeBoard=function(names,photos){
+ if(scene!==2||disposed)return
+ let key=JSON.stringify([names,photos])
+ if(key===lastChalk)return
+ lastChalk=key
+ chalk(names,photos)
+ uploadRect(1024,816,576,192)
+}
 let lastStock='',generation=0
 frame.stock=function(list,wake){
  let key=JSON.stringify(list)
@@ -4126,6 +4448,7 @@ function roomView(root,scene,place,spots,start,choose,back,tick,opts){
     z=1-Math.min(1,Math.max(0,ms-returnTime-85)/325);
     if(!z)clearZoom();
    }
+   if(opts.displayBoard&&live.loungeBoard)opts.displayBoard(live)
    live(calm?2:t,current,spots,light,scene===1&&current<2?z:(z>0?1:0),ambient&&!calm&&!still&&!locked,aim,view,meter);
    if(!bgCleared){bgCleared=true;root.style.backgroundImage='none'}
    if(shelf&&aim&&aim.covers&&aim.sx&&z>.68){
@@ -4195,6 +4518,7 @@ function roomView(root,scene,place,spots,start,choose,back,tick,opts){
  }
  return {dock:dock,pullBack:pullBack,view:function(){return view},
   redrawSigns:function(){if(live&&live.redrawSigns){live.redrawSigns();poke()}},
+  refreshBoard:function(){if(live&&live.loungeBoard){live.boardDirty=true;poke()}},
   stock:function(urls){lastStock=urls;if(live&&live.stock)live.stock(urls,poke)},
   key:key,paint:paint,select:focus,refresh:readWorld,destroy:destroy,
   message:function(t,ms,sub){root.classList.add('lr-detail');get('.lr-label').textContent=t;get('.lr-sub').textContent=sub||'';msgUntil=Date.now()+(ms||3000);wake();setTimeout(function(){if(!destroyed&&Date.now()>=msgUntil)paint()},(ms||3000)+50)},

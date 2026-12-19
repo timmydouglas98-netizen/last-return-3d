@@ -289,6 +289,24 @@ for(let scene=0;scene<3;scene++){
   activeOdd=null
   assert(tapeLen>normalLen,'expected WORLD.odd("tape") to add VHS cassette geometry on return counter')
  }
+ if(scene===2){
+  const before=subUploads.length
+  frame.loungeBoard([],[])
+  assert.equal(subUploads.length,before)
+  frame.loungeBoard(['Jo & Eli','Pat'],['Sam'])
+  assert.deepEqual(subUploads.slice(before),[{x:1024,y:816,w:576,h:192}])
+  frame.loungeBoard(['Jo & Eli','Pat'],['Sam'])
+  assert.equal(subUploads.length,before+1,'unchanged singers should reuse the painted board')
+  frame.loungeBoard([],[])
+  assert.equal(subUploads.length,before+2)
+  assert.equal(fullUploads,1)
+  const meter={}
+  for(let choice=0;choice<7;choice++){
+   frame(12,choice,pins,noop,1,false,null,0,meter)
+   assert(!meter.overflow&&meter.vertices<80000)
+  }
+  console.log('Karaoke room sample',meter.vertices,'vertices')
+ }
  // Verify no rendered texture tile in this scene was overwritten by a different atlas tile
  for(const r of usedTiles.values()){
   assert(r.x>=0&&r.y>=0&&r.x+r.w<=2048&&r.y+r.h<=1024,`tile out of atlas bounds: ${JSON.stringify(r)}`)

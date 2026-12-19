@@ -6,6 +6,14 @@ Pell Lake keeps the real time of day but its own sun, so it gets dark around hal
 
 Each 3D scene is drawn at 640 × 360 in 15-bit colour with ordered dithering and nearest-neighbour textures, then scaled up, with a full-resolution interface over it. The renderer uses WebGL 1 with one static batch and one moving batch. If WebGL is unavailable, the illustrated rooms remain playable.
 
+## Saturday Night Karaoke · 0.13.0
+
+The crescent over the door turns up again on the songbook. Look through the left window for the bottle shelves and the right for the booth. Inside, a slow mirror ball turns above a little stage with a painted night view of Pell Lake. The two after-hours views share the stage, lamps and mirror ball.
+
+The board above the booth shows the first three requests. The records underneath give way to illustrated snapshots as people finish songs. Select **Up next** or **The regulars** for the full lists. The table card opens phone requests, and the brass bell opens settings. The street shots keep the names private.
+
+The renderer reuses the cover space in the existing texture sheet. Changes to the lineup or the latest four singers update only the boards.
+
 ## Friday Night Video · 0.12.0
 
 Look for the striped sunset above the double doors. Inside, the same stretch of Pell Lake appears on the timber-framed mural and the clerk's demo tape. The little monitor still opens Continue Watching. The green rack opens the catalogue, the red rack goes to New Releases, and Staff Picks sits on a raised card between them.
